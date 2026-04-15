@@ -1,83 +1,107 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Building2, LayoutDashboard, Users, Briefcase, FileText, Home, BarChart3, PieChart, UserCog, LogOut } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  LayoutDashboard, GitBranch, Users, Briefcase, FileText, Home,
+  BarChart3, Trophy, DollarSign, Brain, Bell, Settings, LogOut, ChevronLeft
+} from 'lucide-react';
 
-const Sidebar = ({ user, onLogout }) => {
+const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
   const location = useLocation();
-
   const isActive = (path) => location.pathname === path;
 
-  const navItems = [
-    { path: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['admin', 'corretor'] },
-    { path: '/clientes', label: 'Clientes', icon: Users, roles: ['admin', 'corretor'] },
-    { path: '/processos', label: 'Processos', icon: Briefcase, roles: ['admin', 'corretor'] },
-    { path: '/documentos', label: 'Documentos', icon: FileText, roles: ['admin', 'corretor'] },
-    { path: '/imoveis', label: 'Imóveis', icon: Home, roles: ['admin', 'corretor'] },
-    { path: '/meu-relatorio', label: 'Meu Relatório', icon: BarChart3, roles: ['corretor'] },
-    { path: '/relatorio-geral', label: 'Relatório Geral', icon: PieChart, roles: ['admin'] },
-    { path: '/usuarios', label: 'Usuários', icon: UserCog, roles: ['admin'] },
+  const mainNav = [
+    { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { path: '/pipeline', label: 'Pipeline', icon: GitBranch },
+    { path: '/clientes', label: 'Clientes', icon: Users },
+    { path: '/processos', label: 'Processos', icon: Briefcase },
+    { path: '/documentos', label: 'Documentos', icon: FileText },
+    { path: '/imoveis', label: 'Imóveis', icon: Home },
+    { path: '/relatorios', label: 'Relatórios', icon: BarChart3 },
+    { path: '/ranking', label: 'Ranking', icon: Trophy },
+    { path: '/comissoes', label: 'Comissões', icon: DollarSign },
+    { path: '/coach', label: 'Coach IA', icon: Brain },
   ];
 
-  const filteredNavItems = navItems.filter(item => item.roles.includes(user.role));
+  const bottomNav = [
+    { path: '/notificacoes', label: 'Notificações', icon: Bell },
+    { path: '/configuracoes', label: 'Configurações', icon: Settings },
+  ];
+
+  const filteredMain = mainNav.filter(item => {
+    if (item.path === '/ranking' && user?.role === 'corretor') return true;
+    return true;
+  });
 
   return (
-    <aside className="w-64 bg-white border-r border-slate-200 h-screen flex flex-col" data-testid="sidebar">
-      <div className="p-6 flex items-center gap-3">
-        <div className="p-2 bg-emerald-600 rounded-lg">
-          <Building2 className="w-6 h-6 text-white" strokeWidth={1.5} />
-        </div>
-        <h1 className="text-2xl font-bold text-slate-900" style={{ fontFamily: 'Outfit' }}>Haus CRM</h1>
+    <aside
+      className={`${collapsed ? 'w-20' : 'w-[220px]'} bg-[#0F172A] h-screen flex flex-col transition-all duration-300 flex-shrink-0`}
+      data-testid="sidebar"
+    >
+      {/* Logo */}
+      <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-5 h-16`}>
+        {!collapsed && (
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white text-sm font-bold">IM</div>
+            <span className="text-white font-semibold text-base tracking-tight">ImobCRM</span>
+          </div>
+        )}
+        {collapsed && (
+          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white text-sm font-bold">IM</div>
+        )}
+        <button
+          onClick={() => setCollapsed(!collapsed)}
+          className="text-slate-400 hover:text-white transition-colors"
+          data-testid="toggle-sidebar"
+        >
+          <ChevronLeft className={`w-4 h-4 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
+        </button>
       </div>
-      
-      <Separator className="bg-slate-200" />
-      
-      <nav className="flex-1 p-4 space-y-1">
-        {filteredNavItems.map((item) => {
+
+      {/* Main Navigation */}
+      <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
+        {filteredMain.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.path);
           return (
             <Link key={item.path} to={item.path} data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, '-')}`}>
-              <Button
-                variant="ghost"
-                className={`w-full justify-start gap-3 h-11 transition-all duration-200 ${
+              <div
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 group relative ${
                   active
-                    ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-l-4 border-emerald-600'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-white hover:bg-white/5'
                 }`}
               >
-                <Icon className="w-5 h-5" strokeWidth={1.5} />
-                <span className="text-sm font-medium">{item.label}</span>
-              </Button>
+                {active && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-blue-400 rounded-r-full" />}
+                <Icon className="w-[18px] h-[18px] flex-shrink-0" strokeWidth={1.8} />
+                {!collapsed && <span className="font-medium">{item.label}</span>}
+                {active && !collapsed && <div className="ml-auto w-2 h-2 bg-blue-300 rounded-full" />}
+              </div>
             </Link>
           );
         })}
       </nav>
 
-      <Separator className="bg-slate-200" />
-
-      <div className="p-4 space-y-3">
-        <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
-          <Avatar className="w-10 h-10">
-            <AvatarImage src="https://images.unsplash.com/photo-1576558656222-ba66febe3dec?w=100&h=100&fit=crop" />
-            <AvatarFallback className="bg-emerald-600 text-white">{user.name.charAt(0)}</AvatarFallback>
-          </Avatar>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-slate-900 truncate">{user.name}</p>
-            <p className="text-xs text-slate-500 capitalize">{user.role}</p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          className="w-full justify-start gap-3 text-slate-600 hover:text-red-600 hover:bg-red-50 border-slate-200 transition-all duration-200"
+      {/* Bottom Navigation */}
+      <div className="px-3 py-2 border-t border-white/10 space-y-0.5">
+        {bottomNav.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link key={item.path} to={item.path} data-testid={`nav-${item.label.toLowerCase()}`}>
+              <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5 transition-all duration-200">
+                <Icon className="w-[18px] h-[18px] flex-shrink-0" strokeWidth={1.8} />
+                {!collapsed && <span className="font-medium">{item.label}</span>}
+              </div>
+            </Link>
+          );
+        })}
+        <button
           onClick={onLogout}
+          className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-red-400 hover:bg-white/5 transition-all duration-200 w-full"
           data-testid="logout-button"
         >
-          <LogOut className="w-4 h-4" strokeWidth={1.5} />
-          <span className="text-sm">Sair</span>
-        </Button>
+          <LogOut className="w-[18px] h-[18px] flex-shrink-0" strokeWidth={1.8} />
+          {!collapsed && <span className="font-medium">Sair</span>}
+        </button>
       </div>
     </aside>
   );

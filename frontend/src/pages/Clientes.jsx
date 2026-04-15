@@ -1,179 +1,153 @@
 import React, { useState } from 'react';
-import Sidebar from '@/components/Sidebar';
-import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
+import Layout from '@/components/Layout';
 import { Card, CardContent } from '@/components/ui/card';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { MessageCircle, Phone, Mail, Plus } from 'lucide-react';
-import { toast } from 'sonner';
+import { Input } from '@/components/ui/input';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Search, Plus, Filter } from 'lucide-react';
 
-const MOCK_LEADS = [
-  { id: '1', name: 'Maria Santos', phone: '+5511987654321', status: 'novo', budget: 'R$ 500k - 700k', property: 'Apartamento 3 quartos', stage: 'novo-lead', priority: 'high' },
-  { id: '2', name: 'Pedro Oliveira', phone: '+5511976543210', status: 'contato', budget: 'R$ 800k - 1M', property: 'Casa com piscina', stage: 'contato', priority: 'medium' },
-  { id: '3', name: 'Ana Costa', phone: '+5511965432109', status: 'visita', budget: 'R$ 600k - 800k', property: 'Cobertura', stage: 'visita', priority: 'high' },
-  { id: '4', name: 'João Ferreira', phone: '+5511954321098', status: 'proposta', budget: 'R$ 1M - 1.5M', property: 'Casa de luxo', stage: 'proposta', priority: 'high' },
-  { id: '5', name: 'Carla Lima', phone: '+5511943210987', status: 'novo', budget: 'R$ 400k - 600k', property: 'Apartamento 2 quartos', stage: 'novo-lead', priority: 'low' },
+const MOCK_CLIENTS = [
+  { id: '1', name: 'João Pereira', phone: '(11) 98765-4321', email: 'joao@email.com', origin: 'WhatsApp', status: 'novo-lead', property: 'Residencial Parque das Flores', broker: 'Ana Rodrigues', created: '2026-04-15' },
+  { id: '2', name: 'Fernanda Costa', phone: '(11) 91234-5678', email: 'fernanda@email.com', origin: 'Site', status: 'novo-lead', property: 'Edifício Aurora', broker: 'Pedro Santos', created: '2026-04-14' },
+  { id: '3', name: 'Roberto Lima', phone: '(21) 99876-5432', email: 'roberto@email.com', origin: 'Indicação', status: 'contato', property: '', broker: 'Ana Rodrigues', created: '2026-04-13' },
+  { id: '4', name: 'Marcos Souza', phone: '(11) 93456-7890', email: 'marcos@email.com', origin: 'Portal', status: 'visita', property: 'Condomínio Vista Verde', broker: 'Pedro Santos', created: '2026-04-12' },
+  { id: '5', name: 'Ricardo Mendes', phone: '(11) 92345-6789', email: 'ricardo@email.com', origin: 'Site', status: 'proposta', property: 'Edifício Aurora', broker: 'Maria Oliveira', created: '2026-04-10' },
+  { id: '6', name: 'Luciana Ferreira', phone: '(21) 98765-1234', email: 'luciana@email.com', origin: 'WhatsApp', status: 'visita', property: '', broker: 'Ana Rodrigues', created: '2026-04-09' },
 ];
 
-const STAGES = [
-  { id: 'novo-lead', title: 'Novo Lead', color: 'bg-blue-500' },
-  { id: 'contato', title: 'Em Contato', color: 'bg-amber-500' },
-  { id: 'visita', title: 'Visita Agendada', color: 'bg-purple-500' },
-  { id: 'proposta', title: 'Proposta Enviada', color: 'bg-emerald-500' },
-  { id: 'fechado', title: 'Fechado', color: 'bg-green-600' },
-];
-
-const LeadCard = ({ lead, index }) => {
-  const priorityColors = {
-    high: 'border-red-500',
-    medium: 'border-amber-500',
-    low: 'border-slate-300'
-  };
-
-  return (
-    <Draggable draggableId={lead.id} index={index}>
-      {(provided, snapshot) => (
-        <div
-          ref={provided.innerRef}
-          {...provided.draggableProps}
-          {...provided.dragHandleProps}
-          className={`mb-3 transition-all duration-200 ${
-            snapshot.isDragging ? 'scale-95 shadow-lg' : ''
-          }`}
-        >
-          <Card className={`border-l-4 ${priorityColors[lead.priority]} shadow-sm hover:shadow-md transition-all duration-200`} data-testid={`lead-card-${lead.id}`}>
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Avatar className="w-8 h-8">
-                    <AvatarImage src={`https://i.pravatar.cc/150?u=${lead.id}`} />
-                    <AvatarFallback className="bg-emerald-600 text-white text-xs">{lead.name.charAt(0)}</AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="text-sm font-medium text-slate-900">{lead.name}</p>
-                    <p className="text-xs text-slate-500">{lead.phone}</p>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="space-y-2 mb-3">
-                <p className="text-xs text-slate-600">
-                  <strong>Interesse:</strong> {lead.property}
-                </p>
-                <p className="text-xs text-slate-600">
-                  <strong>Orçamento:</strong> {lead.budget}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:bg-emerald-50 hover:text-emerald-600" data-testid={`whatsapp-btn-${lead.id}`}>
-                  <MessageCircle className="w-4 h-4" />
-                </Button>
-                <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:bg-blue-50 hover:text-blue-600" data-testid={`phone-btn-${lead.id}`}>
-                  <Phone className="w-4 h-4" />
-                </Button>
-                <Button size="sm" variant="ghost" className="h-8 w-8 p-0 hover:bg-purple-50 hover:text-purple-600" data-testid={`email-btn-${lead.id}`}>
-                  <Mail className="w-4 h-4" />
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-    </Draggable>
-  );
+const statusMap = {
+  'novo-lead': { label: 'Novo Lead', color: 'bg-blue-100 text-blue-700' },
+  'contato': { label: 'Em Contato', color: 'bg-amber-100 text-amber-700' },
+  'visita': { label: 'Visita', color: 'bg-orange-100 text-orange-700' },
+  'proposta': { label: 'Proposta', color: 'bg-purple-100 text-purple-700' },
+  'fechado': { label: 'Fechado', color: 'bg-emerald-100 text-emerald-700' },
 };
 
-const KanbanColumn = ({ stage, leads }) => {
-  return (
-    <div className="flex-shrink-0 w-80" data-testid={`kanban-column-${stage.id}`}>
-      <div className="bg-[#F8FAFC] rounded-lg p-3 h-full">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <div className={`w-3 h-3 rounded-full ${stage.color}`} />
-            <h3 className="text-sm font-bold uppercase tracking-widest text-slate-500">{stage.title}</h3>
-          </div>
-          <Badge variant="secondary" className="bg-white text-slate-600 text-xs">{leads.length}</Badge>
-        </div>
-        
-        <Droppable droppableId={stage.id}>
-          {(provided, snapshot) => (
-            <div
-              ref={provided.innerRef}
-              {...provided.droppableProps}
-              className={`min-h-[200px] ${
-                snapshot.isDraggingOver ? 'bg-emerald-50 rounded-lg' : ''
-              } transition-colors duration-200`}
-            >
-              {leads.map((lead, index) => (
-                <LeadCard key={lead.id} lead={lead} index={index} />
-              ))}
-              {provided.placeholder}
-            </div>
-          )}
-        </Droppable>
-      </div>
-    </div>
-  );
+const originMap = {
+  'WhatsApp': 'bg-blue-100 text-blue-700',
+  'Site': 'bg-purple-100 text-purple-700',
+  'Indicação': 'bg-green-100 text-green-700',
+  'Portal': 'bg-orange-100 text-orange-700',
 };
 
 const Clientes = ({ user, onLogout }) => {
-  const [leads, setLeads] = useState(MOCK_LEADS);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterOrigin, setFilterOrigin] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
 
-  const handleDragEnd = (result) => {
-    if (!result.destination) return;
-
-    const { source, destination, draggableId } = result;
-
-    if (source.droppableId === destination.droppableId && source.index === destination.index) {
-      return;
-    }
-
-    const updatedLeads = leads.map(lead => 
-      lead.id === draggableId 
-        ? { ...lead, stage: destination.droppableId }
-        : lead
-    );
-
-    setLeads(updatedLeads);
-    toast.success('Lead movido com sucesso!');
-  };
+  const filtered = MOCK_CLIENTS.filter(c => {
+    const matchesSearch = c.name.toLowerCase().includes(searchTerm.toLowerCase()) || c.phone.includes(searchTerm);
+    const matchesOrigin = filterOrigin === 'all' || c.origin === filterOrigin;
+    const matchesStatus = filterStatus === 'all' || c.status === filterStatus;
+    return matchesSearch && matchesOrigin && matchesStatus;
+  });
 
   return (
-    <div className="flex h-screen bg-[#FAFAFA]">
-      <Sidebar user={user} onLogout={onLogout} />
-      <main className="flex-1 overflow-hidden flex flex-col">
-        <div className="p-8 pb-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mb-2" style={{ fontFamily: 'Outfit' }} data-testid="clientes-title">
-                Pipeline de Leads
-              </h1>
-              <p className="text-sm text-slate-600">Gerencie seus leads no funil de vendas</p>
-            </div>
-            <Button className="bg-emerald-600 hover:bg-emerald-700 gap-2" data-testid="add-lead-button">
-              <Plus className="w-4 h-4" />
-              Novo Lead
-            </Button>
+    <Layout user={user} onLogout={onLogout}>
+      <div className="p-6 lg:p-8 animate-fade-in">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="clientes-title">Clientes</h1>
+            <p className="text-sm text-slate-500 mt-0.5">Lista completa de leads e clientes</p>
           </div>
+          <Button className="bg-blue-600 hover:bg-blue-700 gap-2 text-white" data-testid="add-client-btn">
+            <Plus className="w-4 h-4" /> Novo Cliente
+          </Button>
         </div>
 
-        <div className="flex-1 overflow-x-auto px-8 pb-8 kanban-scrollbar" data-testid="kanban-board">
-          <DragDropContext onDragEnd={handleDragEnd}>
-            <div className="flex gap-4 h-full">
-              {STAGES.map(stage => (
-                <KanbanColumn
-                  key={stage.id}
-                  stage={stage}
-                  leads={leads.filter(lead => lead.stage === stage.id)}
-                />
-              ))}
-            </div>
-          </DragDropContext>
+        {/* Filters */}
+        <div className="flex flex-wrap gap-3 mb-6">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <Input
+              placeholder="Buscar por nome ou telefone..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10 bg-white border-slate-200"
+              data-testid="search-clients"
+            />
+          </div>
+          <select
+            value={filterOrigin}
+            onChange={(e) => setFilterOrigin(e.target.value)}
+            className="h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm text-slate-700"
+            data-testid="filter-origin"
+          >
+            <option value="all">Todas Origens</option>
+            <option value="WhatsApp">WhatsApp</option>
+            <option value="Site">Site</option>
+            <option value="Indicação">Indicação</option>
+            <option value="Portal">Portal</option>
+          </select>
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm text-slate-700"
+            data-testid="filter-status"
+          >
+            <option value="all">Todos Status</option>
+            <option value="novo-lead">Novo Lead</option>
+            <option value="contato">Em Contato</option>
+            <option value="visita">Visita</option>
+            <option value="proposta">Proposta</option>
+            <option value="fechado">Fechado</option>
+          </select>
+          {user?.role === 'admin' && (
+            <select className="h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm text-slate-700" data-testid="filter-broker">
+              <option value="all">Todos Corretores</option>
+              <option value="Ana Rodrigues">Ana Rodrigues</option>
+              <option value="Pedro Santos">Pedro Santos</option>
+              <option value="Maria Oliveira">Maria Oliveira</option>
+            </select>
+          )}
         </div>
-      </main>
-    </div>
+
+        {/* Client List */}
+        <Card className="border border-slate-200 shadow-sm">
+          <CardContent className="p-0">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Cliente</th>
+                  <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Telefone</th>
+                  <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Origem</th>
+                  <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Status</th>
+                  <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Imóvel</th>
+                  <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Corretor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((client) => (
+                  <tr key={client.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors cursor-pointer" data-testid={`client-row-${client.id}`}>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-3">
+                        <Avatar className="w-8 h-8">
+                          <AvatarFallback className="bg-blue-600 text-white text-xs font-semibold">{client.name.charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900">{client.name}</p>
+                          <p className="text-xs text-slate-500">{client.email}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-sm text-slate-600">{client.phone}</td>
+                    <td className="py-3.5 px-4">
+                      <Badge className={`text-[10px] px-2 py-0.5 font-medium ${originMap[client.origin]}`}>{client.origin}</Badge>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <Badge className={`text-[10px] px-2 py-0.5 font-medium ${statusMap[client.status]?.color}`}>{statusMap[client.status]?.label}</Badge>
+                    </td>
+                    <td className="py-3.5 px-4 text-sm text-blue-600 font-medium">{client.property || '-'}</td>
+                    <td className="py-3.5 px-4 text-sm text-slate-600">{client.broker}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+      </div>
+    </Layout>
   );
 };
 

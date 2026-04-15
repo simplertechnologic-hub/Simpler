@@ -1,110 +1,211 @@
 import React from 'react';
-import Sidebar from '@/components/Sidebar';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Users, Home, TrendingUp, Clock } from 'lucide-react';
+import Layout from '@/components/Layout';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Users, PhoneCall, Eye, CheckCircle, Clock, TrendingUp } from 'lucide-react';
 
-const StatCard = ({ title, value, description, icon: Icon, trend }) => (
-  <Card className="border-slate-200 hover:border-slate-300 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md" data-testid={`stat-card-${title.toLowerCase().replace(/\s+/g, '-')}`}>
-    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-      <CardTitle className="text-sm font-medium text-slate-600">{title}</CardTitle>
-      <div className="p-2 bg-emerald-50 rounded-md">
-        <Icon className="h-4 w-4 text-emerald-600" strokeWidth={1.5} />
-      </div>
-    </CardHeader>
-    <CardContent>
-      <div className="text-3xl font-bold text-slate-900" style={{ fontFamily: 'Outfit' }}>{value}</div>
-      <p className="text-xs text-slate-500 mt-1">{description}</p>
-      {trend && (
-        <div className="flex items-center gap-1 mt-2">
-          <TrendingUp className="w-3 h-3 text-emerald-600" />
-          <span className="text-xs font-medium text-emerald-600">{trend}</span>
+const leadsEtapaData = [
+  { name: 'Novo Lead', value: 3 },
+  { name: 'Em Contato', value: 2 },
+  { name: 'Visita', value: 2 },
+  { name: 'Proposta', value: 2 },
+  { name: 'Fechado', value: 1 },
+];
+
+const origemData = [
+  { name: 'WhatsApp', value: 45, color: '#3B82F6' },
+  { name: 'Site', value: 25, color: '#60A5FA' },
+  { name: 'Indicação', value: 20, color: '#10B981' },
+  { name: 'Portal', value: 10, color: '#F59E0B' },
+];
+
+const weeklyData = [
+  { day: 'Seg', value: 3 },
+  { day: 'Ter', value: 4 },
+  { day: 'Qua', value: 6 },
+  { day: 'Qui', value: 4 },
+  { day: 'Sex', value: 3 },
+  { day: 'Sáb', value: 2 },
+  { day: 'Dom', value: 1 },
+];
+
+const rankingCorretores = [
+  { pos: 1, name: 'Ana Rodrigues', leads: 4, conversions: 2, rate: '50%', color: '#F59E0B' },
+  { pos: 2, name: 'Pedro Santos', leads: 3, conversions: 1, rate: '33%', color: '#94A3B8' },
+  { pos: 3, name: 'Maria Oliveira', leads: 2, conversions: 0, rate: '0%', color: '#B45309' },
+];
+
+const recentActivities = [
+  { text: 'Lead recebido via WhatsApp - IA', author: 'Sistema', date: '15/04/2026', icon: Clock },
+  { text: 'Ligação realizada, cliente interessado em visita', author: 'Ana Rodrigues', date: '15/04/2026', icon: Clock },
+  { text: 'Visita agendada para 16/04 às 14h', author: 'Pedro Santos', date: '14/04/2026', icon: Clock },
+  { text: 'Cliente enviou proposta de R$ 450.000', author: 'Maria Oliveira', date: '12/04/2026', icon: Clock },
+  { text: 'Lead fechado! Venda concluída.', author: 'Pedro Santos', date: '10/04/2026', icon: Clock },
+];
+
+const StatCard = ({ title, value, icon: Icon, trend, iconBg, iconColor }) => (
+  <Card className="border border-slate-200 shadow-sm hover:shadow-md transition-shadow" data-testid={`stat-${title.toLowerCase().replace(/\s+/g, '-')}`}>
+    <CardContent className="p-5">
+      <div className="flex items-start justify-between mb-3">
+        <div className={`p-2.5 rounded-xl ${iconBg}`}>
+          <Icon className={`w-5 h-5 ${iconColor}`} strokeWidth={1.8} />
         </div>
-      )}
+        {trend && (
+          <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600">
+            <TrendingUp className="w-3 h-3" /> {trend}
+          </span>
+        )}
+      </div>
+      <div className="text-3xl font-bold text-slate-900 tracking-tight">{value}</div>
+      <p className="text-sm text-slate-500 mt-1">{title}</p>
     </CardContent>
   </Card>
 );
 
 const Dashboard = ({ user, onLogout }) => {
-  const stats = [
-    { title: 'Leads Ativos', value: '47', description: 'Total de leads em acompanhamento', icon: Users, trend: '+12% vs mês anterior' },
-    { title: 'Imóveis Disponíveis', value: '23', description: 'Propriedades à venda', icon: Home, trend: '+3 novos hoje' },
-    { title: 'Visitas Agendadas', value: '8', description: 'Nesta semana', icon: Clock },
-    { title: 'Taxa de Conversão', value: '24%', description: 'Leads convertidos em visitas', icon: TrendingUp, trend: '+5% este mês' },
-  ];
-
   return (
-    <div className="flex h-screen bg-[#FAFAFA]">
-      <Sidebar user={user} onLogout={onLogout} />
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-8">
-          <div className="mb-8">
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mb-2" style={{ fontFamily: 'Outfit' }} data-testid="dashboard-title">
-              Bem-vindo(a), {user.name}
-            </h1>
-            <p className="text-sm text-slate-600">Aqui está um resumo da sua performance hoje</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            {stats.map((stat, index) => (
-              <StatCard key={index} {...stat} />
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="border-slate-200" data-testid="recent-activity-card">
-              <CardHeader>
-                <CardTitle className="text-xl font-semibold text-slate-900">Atividades Recentes</CardTitle>
-                <CardDescription>Suas interações mais recentes</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {[
-                    { action: 'Lead recebido', client: 'Maria Santos', time: 'Há 5 min', status: 'novo' },
-                    { action: 'Visita agendada', client: 'Pedro Oliveira', time: 'Há 1 hora', status: 'visita' },
-                    { action: 'Proposta enviada', client: 'Ana Costa', time: 'Há 3 horas', status: 'proposta' },
-                  ].map((activity, idx) => (
-                    <div key={idx} className="flex items-center gap-4 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                      <div className={`w-2 h-2 rounded-full ${
-                        activity.status === 'novo' ? 'bg-blue-500' :
-                        activity.status === 'visita' ? 'bg-amber-500' : 'bg-emerald-500'
-                      }`} />
-                      <div className="flex-1">
-                        <p className="text-sm font-medium text-slate-900">{activity.action}</p>
-                        <p className="text-xs text-slate-500">{activity.client}</p>
-                      </div>
-                      <span className="text-xs text-slate-400">{activity.time}</span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-200" data-testid="quick-actions-card">
-              <CardHeader>
-                <CardTitle className="text-xl font-semibold text-slate-900">Ações Rápidas</CardTitle>
-                <CardDescription>Acesse funcionalidades principais</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  <button className="w-full p-4 text-left border border-slate-200 rounded-lg hover:bg-emerald-50 hover:border-emerald-600 transition-all duration-200 group">
-                    <p className="text-sm font-medium text-slate-900 group-hover:text-emerald-700">Ver Pipeline de Leads</p>
-                    <p className="text-xs text-slate-500 mt-1">Gerencie seus leads no Kanban</p>
-                  </button>
-                  <button className="w-full p-4 text-left border border-slate-200 rounded-lg hover:bg-emerald-50 hover:border-emerald-600 transition-all duration-200 group">
-                    <p className="text-sm font-medium text-slate-900 group-hover:text-emerald-700">Adicionar Novo Lead</p>
-                    <p className="text-xs text-slate-500 mt-1">Cadastre manualmente um contato</p>
-                  </button>
-                  <button className="w-full p-4 text-left border border-slate-200 rounded-lg hover:bg-emerald-50 hover:border-emerald-600 transition-all duration-200 group">
-                    <p className="text-sm font-medium text-slate-900 group-hover:text-emerald-700">Enviar Mensagem WhatsApp</p>
-                    <p className="text-xs text-slate-500 mt-1">Contate um lead via WhatsApp</p>
-                  </button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+    <Layout user={user} onLogout={onLogout}>
+      <div className="p-6 lg:p-8 animate-fade-in">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="dashboard-title">Dashboard</h1>
+          <p className="text-sm text-slate-500 mt-0.5">Visão geral da operação</p>
         </div>
-      </main>
-    </div>
+
+        {/* Stat Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <StatCard title="Total Leads" value="10" icon={Users} trend="+12%" iconBg="bg-blue-50" iconColor="text-blue-600" />
+          <StatCard title="Em Contato" value="2" icon={PhoneCall} trend="+5%" iconBg="bg-emerald-50" iconColor="text-emerald-600" />
+          <StatCard title="Visitas" value="2" icon={Eye} trend="+18%" iconBg="bg-amber-50" iconColor="text-amber-600" />
+          <StatCard title="Fechados" value="1" icon={CheckCircle} trend="+2%" iconBg="bg-green-50" iconColor="text-green-600" />
+        </div>
+
+        {/* Charts Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+          {/* Leads por Etapa */}
+          <Card className="border border-slate-200 shadow-sm" data-testid="leads-etapa-chart">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-slate-900">Leads por Etapa</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={leadsEtapaData} barSize={40}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} />
+                  <Bar dataKey="value" fill="#3B82F6" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          {/* Origem dos Leads */}
+          <Card className="border border-slate-200 shadow-sm" data-testid="origem-leads-chart">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-slate-900">Origem dos Leads</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={210}>
+                <PieChart>
+                  <Pie
+                    data={origemData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={60}
+                    outerRadius={90}
+                    dataKey="value"
+                    strokeWidth={3}
+                    stroke="#fff"
+                  >
+                    {origemData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="flex items-center justify-center gap-4 mt-2">
+                {origemData.map((item) => (
+                  <div key={item.name} className="flex items-center gap-1.5">
+                    <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                    <span className="text-xs text-slate-600">{item.name}</span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Bottom Row: Weekly Chart + Ranking */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+          {/* Weekly Activity Chart */}
+          <Card className="border border-slate-200 shadow-sm" data-testid="weekly-chart">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-slate-900">Atividades da Semana</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={200}>
+                <AreaChart data={weeklyData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} />
+                  <Area type="monotone" dataKey="value" stroke="#3B82F6" fill="#DBEAFE" strokeWidth={2} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          {/* Ranking */}
+          <Card className="border border-slate-200 shadow-sm" data-testid="ranking-sidebar">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-slate-900">Ranking de Corretores</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {rankingCorretores.map((broker) => (
+                  <div key={broker.pos} className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <div
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
+                      style={{ backgroundColor: broker.color }}
+                    >
+                      {broker.pos}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{broker.name}</p>
+                      <p className="text-xs text-slate-500">{broker.leads} leads · {broker.conversions} conversões</p>
+                    </div>
+                    <span className="text-sm font-bold text-slate-700">{broker.rate}</span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Recent Activities */}
+        <Card className="border border-slate-200 shadow-sm" data-testid="recent-activities">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base font-semibold text-slate-900">Atividades Recentes</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-0">
+              {recentActivities.map((activity, idx) => (
+                <div key={idx} className="flex items-start gap-4 py-4 border-b border-slate-100 last:border-0">
+                  <div className="p-2 bg-slate-100 rounded-full flex-shrink-0 mt-0.5">
+                    <Clock className="w-4 h-4 text-slate-500" strokeWidth={1.8} />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-slate-900">{activity.text}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">{activity.author} · {activity.date}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </Layout>
   );
 };
 
