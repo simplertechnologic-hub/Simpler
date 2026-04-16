@@ -42,7 +42,7 @@ const Register = () => {
       return;
     }
     try {
-      const res = await axios.get(`${API}/empresas/by-cnpj/${formData.cnpj}`);
+      const res = await axios.get(`${API}/empresas/check-cnpj?cnpj=${encodeURIComponent(formData.cnpj)}`);
       setCnpjChecked(res.data);
       if (res.data.exists) {
         setGerentes(res.data.gerentes || []);

@@ -523,8 +523,8 @@ async def get_gerentes(current_user: dict = Depends(get_current_user)):
     gerentes = await db.users.find({"empresa_id": empresa_id, "role": "gerente", "status": "ativo"}, {"_id": 0, "password": 0}).to_list(100)
     return gerentes
 
-@api_router.get("/empresas/by-cnpj/{cnpj}")
-async def get_empresa_by_cnpj(cnpj: str):
+@api_router.get("/empresas/check-cnpj")
+async def get_empresa_by_cnpj(cnpj: str = Query(...)):
     """Public endpoint to check if CNPJ exists and get gerentes"""
     empresa = await db.empresas.find_one({"cnpj": cnpj}, {"_id": 0})
     if not empresa:
