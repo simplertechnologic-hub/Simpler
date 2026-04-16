@@ -1,0 +1,232 @@
+import React, { useState, useEffect } from 'react';
+import Layout from '@/components/Layout';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { UserPlus, Crown, Users as UsersIcon, User, Check, X, Shield } from 'lucide-react';
+import { toast } from 'sonner';
+import { usersAPI } from '@/services/api';
+import axios from 'axios';
+
+const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+
+const roleConfig = {
+  dono: { label: 'Dono', color: 'bg-amber-100 text-amber-700 border-amber-200', icon: Crown },
+  gerente: { label: 'Gerente', color: 'bg-blue-100 text-blue-700 border-blue-200', icon: Shield },
+  corretor: { label: 'Corretor', color: 'bg-emerald-100 text-emerald-700 border-emerald-200', icon: User },
+};
+
+const statusConfig = {
+  ativo: { label: 'Ativo', color: 'bg-emerald-100 text-emerald-700' },
+  pendente: { label: 'Pendente', color: 'bg-amber-100 text-amber-700' },
+  rejeitado: { label: 'Rejeitado', color: 'bg-red-100 text-red-700' },
+};
+
+const Equipe = ({ user, onLogout }) => {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [newUser, setNewUser] = useState({ name: '', email: '', password: '', phone: '', role: 'corretor', gerente_id: '' });
+  const [gerentes, setGerentes] = useState([]);
+
+  const isDono = user?.role === 'dono';
+  const isGerente = user?.role === 'gerente';
+
+  const fetchUsers = async () => {
+    try {
+      const res = await usersAPI.getAll();
+      setUsers(res.data);
+      setGerentes(res.data.filter(u => u.role === 'gerente' && u.status === 'ativo'));
+    } catch (e) { console.error(e); }
+    setLoading(false);
+  };
+
+  useEffect(() => { fetchUsers(); }, []);
+
+  const handleCreate = async () => {
+    if (!newUser.name || !newUser.email || !newUser.password) {
+      toast.error('Preencha todos os campos obrigatórios');
+      return;
+    }
+    try {
+      const token = localStorage.getItem('hauscrm_token');
+      await axios.post(`${API}/users/create`, newUser, { headers: { Authorization: `Bearer ${token}` } });
+      toast.success('Usuário criado com sucesso!');
+      setNewUser({ name: '', email: '', password: '', phone: '', role: 'corretor', gerente_id: '' });
+      fetchUsers();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Erro ao criar usuário');
+    }
+  };
+
+  const handleApprove = async (userId) => {
+    try {
+      const token = localStorage.getItem('hauscrm_token');
+      await axios.put(`${API}/users/${userId}/approve`, {}, { headers: { Authorization: `Bearer ${token}` } });
+      toast.success('Usuário aprovado!');
+      fetchUsers();
+    } catch (e) { toast.error('Erro ao aprovar'); }
+  };
+
+  const handleReject = async (userId) => {
+    try {
+      const token = localStorage.getItem('hauscrm_token');
+      await axios.put(`${API}/users/${userId}/reject`, {}, { headers: { Authorization: `Bearer ${token}` } });
+      toast.success('Usuário rejeitado');
+      fetchUsers();
+    } catch (e) { toast.error('Erro ao rejeitar'); }
+  };
+
+  const pendingUsers = users.filter(u => u.status === 'pendente');
+  const activeUsers = users.filter(u => u.status !== 'pendente');
+
+  return (
+    <Layout user={user} onLogout={onLogout}>
+      <div className="p-6 lg:p-8 animate-fade-in">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="equipe-title">
+              {isDono ? 'Gestão de Equipe' : 'Minha Equipe'}
+            </h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              {isDono ? 'Gerencie todos os usuários da sua imobiliária' : 'Gerencie seus corretores'}
+            </p>
+          </div>
+
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button className="bg-blue-600 hover:bg-blue-700 gap-2 text-white" data-testid="add-user-btn">
+                <UserPlus className="w-4 h-4" />
+                {isDono ? 'Novo Gerente/Corretor' : 'Novo Corretor'}
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Criar Novo Usuário</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 pt-2">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Nome *</Label>
+                    <Input value={newUser.name} onChange={e => setNewUser(p => ({ ...p, name: e.target.value }))} placeholder="Nome completo" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>E-mail *</Label>
+                    <Input type="email" value={newUser.email} onChange={e => setNewUser(p => ({ ...p, email: e.target.value }))} placeholder="email@exemplo.com" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Senha *</Label>
+                    <Input type="password" value={newUser.password} onChange={e => setNewUser(p => ({ ...p, password: e.target.value }))} placeholder="Mín 6 caracteres" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>WhatsApp</Label>
+                    <Input value={newUser.phone} onChange={e => setNewUser(p => ({ ...p, phone: e.target.value }))} placeholder="+5511999999999" />
+                  </div>
+                </div>
+                {isDono && (
+                  <div className="space-y-2">
+                    <Label>Função *</Label>
+                    <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={newUser.role} onChange={e => setNewUser(p => ({ ...p, role: e.target.value }))}>
+                      <option value="gerente">Gerente</option>
+                      <option value="corretor">Corretor</option>
+                    </select>
+                  </div>
+                )}
+                {(isDono && newUser.role === 'corretor') && (
+                  <div className="space-y-2">
+                    <Label>Gerente Responsável *</Label>
+                    <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={newUser.gerente_id} onChange={e => setNewUser(p => ({ ...p, gerente_id: e.target.value }))}>
+                      <option value="">Selecione...</option>
+                      {gerentes.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </select>
+                  </div>
+                )}
+                <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" onClick={handleCreate}>Criar Usuário</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        {/* Pending Approvals */}
+        {isDono && pendingUsers.length > 0 && (
+          <Card className="border-amber-200 bg-amber-50/30 shadow-sm mb-6" data-testid="pending-approvals">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-amber-800">Aprovações Pendentes ({pendingUsers.length})</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {pendingUsers.map(u => {
+                  const rc = roleConfig[u.role] || roleConfig.corretor;
+                  return (
+                    <div key={u.id} className="flex items-center gap-4 p-3 bg-white rounded-xl border border-amber-200">
+                      <Avatar className="w-10 h-10">
+                        <AvatarFallback className="bg-amber-600 text-white text-xs font-semibold">{u.name?.charAt(0)}</AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1">
+                        <p className="text-sm font-semibold text-slate-900">{u.name}</p>
+                        <p className="text-xs text-slate-500">{u.email}</p>
+                      </div>
+                      <Badge className={`${rc.color} border text-xs`}>{rc.label}</Badge>
+                      <div className="flex gap-1">
+                        <Button size="sm" onClick={() => handleApprove(u.id)} className="h-8 gap-1 bg-emerald-600 hover:bg-emerald-700 text-white" data-testid={`approve-${u.id}`}>
+                          <Check className="w-3.5 h-3.5" /> Aprovar
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => handleReject(u.id)} className="h-8 gap-1 text-red-600 hover:bg-red-50 border-red-200" data-testid={`reject-${u.id}`}>
+                          <X className="w-3.5 h-3.5" /> Rejeitar
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Users Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {activeUsers.map(u => {
+            const rc = roleConfig[u.role] || roleConfig.corretor;
+            const sc = statusConfig[u.status] || statusConfig.ativo;
+            const RoleIcon = rc.icon;
+            return (
+              <Card key={u.id} className="border border-slate-200 shadow-sm" data-testid={`user-card-${u.id}`}>
+                <CardContent className="p-5">
+                  <div className="flex items-start gap-3 mb-4">
+                    <Avatar className="w-12 h-12">
+                      <AvatarFallback className="bg-blue-600 text-white font-semibold">{u.name?.charAt(0)}</AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{u.name}</p>
+                      <p className="text-xs text-slate-500 truncate">{u.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 mb-3">
+                    <Badge className={`${rc.color} border text-[10px] px-2 py-0.5`}>
+                      <RoleIcon className="w-3 h-3 mr-1" /> {rc.label}
+                    </Badge>
+                    <Badge className={`${sc.color} text-[10px] px-2 py-0.5`}>{sc.label}</Badge>
+                  </div>
+                  {u.phone && <p className="text-xs text-slate-500">{u.phone}</p>}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+
+        {users.length === 0 && !loading && (
+          <div className="text-center py-16">
+            <p className="text-slate-500">Nenhum membro na equipe ainda.</p>
+          </div>
+        )}
+      </div>
+    </Layout>
+  );
+};
+
+export default Equipe;

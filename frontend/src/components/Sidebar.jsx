@@ -10,16 +10,17 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
   const isActive = (path) => location.pathname === path;
 
   const mainNav = [
-    { path: '/', label: 'Dashboard', icon: LayoutDashboard },
-    { path: '/pipeline', label: 'Pipeline', icon: GitBranch },
-    { path: '/clientes', label: 'Clientes', icon: Users },
-    { path: '/processos', label: 'Processos', icon: Briefcase },
-    { path: '/documentos', label: 'Documentos', icon: FileText },
-    { path: '/imoveis', label: 'Imóveis', icon: Home },
-    { path: '/relatorios', label: 'Relatórios', icon: BarChart3 },
-    { path: '/ranking', label: 'Ranking', icon: Trophy },
-    { path: '/comissoes', label: 'Comissões', icon: DollarSign },
-    { path: '/coach', label: 'Coach IA', icon: Brain },
+    { path: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/pipeline', label: 'Pipeline', icon: GitBranch, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/clientes', label: 'Clientes', icon: Users, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/processos', label: 'Processos', icon: Briefcase, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/documentos', label: 'Documentos', icon: FileText, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/imoveis', label: 'Imóveis', icon: Home, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/relatorios', label: 'Relatórios', icon: BarChart3, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/ranking', label: 'Ranking', icon: Trophy, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/comissoes', label: 'Comissões', icon: DollarSign, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/coach', label: 'Coach IA', icon: Brain, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/equipe', label: 'Equipe', icon: Users, roles: ['dono', 'gerente'] },
   ];
 
   const bottomNav = [
@@ -27,10 +28,7 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
     { path: '/configuracoes', label: 'Configurações', icon: Settings },
   ];
 
-  const filteredMain = mainNav.filter(item => {
-    if (item.path === '/ranking' && user?.role === 'corretor') return true;
-    return true;
-  });
+  const filteredMain = mainNav.filter(item => item.roles.includes(user?.role));
 
   return (
     <aside

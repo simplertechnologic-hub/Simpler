@@ -56,7 +56,12 @@ export const statsAPI = {
 };
 
 export const rankingAPI = {
-  get: () => api.get('/ranking'),
+  get: (month, year) => {
+    const params = new URLSearchParams();
+    if (month) params.append('month', month);
+    if (year) params.append('year', year);
+    return api.get(`/ranking?${params.toString()}`);
+  },
   history: () => api.get('/admin/ranking-history'),
   reset: () => api.post('/admin/reset-ranking'),
 };
@@ -83,6 +88,10 @@ export const coachAPI = {
 
 export const usersAPI = {
   getAll: () => api.get('/users'),
+  create: (data) => api.post('/users/create', data),
+  approve: (id) => api.put(`/users/${id}/approve`),
+  reject: (id) => api.put(`/users/${id}/reject`),
+  getGerentes: () => api.get('/users/gerentes'),
 };
 
 export default api;

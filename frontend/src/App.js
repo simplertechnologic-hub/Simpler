@@ -14,6 +14,7 @@ import Relatorios from '@/pages/Relatorios';
 import Ranking from '@/pages/Ranking';
 import Comissoes from '@/pages/Comissoes';
 import CoachIA from '@/pages/CoachIA';
+import Equipe from '@/pages/Equipe';
 
 function App() {
   const [user, setUser] = useState(null);
@@ -36,9 +37,9 @@ function App() {
     localStorage.removeItem('hauscrm_token');
   };
 
-  const ProtectedRoute = ({ children, adminOnly = false }) => {
+  const ProtectedRoute = ({ children, roles = [] }) => {
     if (!user) return <Navigate to="/login" />;
-    if (adminOnly && user.role !== 'admin') return <Navigate to="/" />;
+    if (roles.length > 0 && !roles.includes(user.role)) return <Navigate to="/" />;
     return children;
   };
 
@@ -58,8 +59,7 @@ function App() {
           <Route path="/ranking" element={<ProtectedRoute><Ranking user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/comissoes" element={<ProtectedRoute><Comissoes user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/coach" element={<ProtectedRoute><CoachIA user={user} onLogout={handleLogout} /></ProtectedRoute>} />
-          <Route path="/meu-relatorio" element={<ProtectedRoute><Relatorios user={user} onLogout={handleLogout} /></ProtectedRoute>} />
-          <Route path="/relatorio-geral" element={<ProtectedRoute adminOnly><Relatorios user={user} onLogout={handleLogout} /></ProtectedRoute>} />
+          <Route path="/equipe" element={<ProtectedRoute roles={['dono', 'gerente']}><Equipe user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/notificacoes" element={<ProtectedRoute><NotificacoesPlaceholder user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/configuracoes" element={<ProtectedRoute><ConfiguracoesPlaceholder user={user} onLogout={handleLogout} /></ProtectedRoute>} />
         </Routes>

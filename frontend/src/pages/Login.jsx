@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Building2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { authAPI } from '@/services/api';
 
@@ -16,19 +16,24 @@ const Login = ({ onLogin }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-
     try {
       const response = await authAPI.login(email, password);
-      const { access_token, user } = response.data;
+      const { access_token, user, empresa } = response.data;
       localStorage.setItem('hauscrm_token', access_token);
-      toast.success(`Bem-vindo(a), ${user.name}!`);
-      onLogin(user);
+      if (user.status === 'pendente') {
+        toast.warning('Seu cadastro está pendente de aprovação pelo Dono.');
+      } else {
+        toast.success(`Bem-vindo(a), ${user.name}!`);
+      }
+      onLogin({ ...user, empresa });
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'E-mail ou senha incorretos');
+      toast.error(error.response?.data?.detail || 'Credenciais inválidas');
     } finally {
       setLoading(false);
     }
   };
+
+  const roleLabels = { dono: 'Dono', gerente: 'Gerente', corretor: 'Corretor' };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-4">
@@ -64,8 +69,9 @@ const Login = ({ onLogin }) => {
           <div className="mt-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Contas de Teste</p>
             <div className="space-y-1.5 text-xs text-slate-600">
-              <div><strong>ADM:</strong> adm@gmail.com / adm1234</div>
-              <div><strong>Corretor:</strong> corretor@gmail.com / corretor1234</div>
+              <div className="flex items-center gap-2"><Badge className="bg-amber-100 text-amber-700 text-[9px] px-1.5">DONO</Badge> adm@gmail.com / adm1234</div>
+              <div className="flex items-center gap-2"><Badge className="bg-blue-100 text-blue-700 text-[9px] px-1.5">GERENTE</Badge> gerente@gmail.com / gerente1234</div>
+              <div className="flex items-center gap-2"><Badge className="bg-emerald-100 text-emerald-700 text-[9px] px-1.5">CORRETOR</Badge> corretor@gmail.com / corretor1234</div>
             </div>
           </div>
         </CardContent>
