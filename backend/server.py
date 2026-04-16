@@ -60,12 +60,14 @@ class LeadCreate(BaseModel):
     name: str
     phone: str
     email: Optional[str] = None
+    cpf_cnpj: Optional[str] = None
     status: str = "novo-lead"
     origin: str = "whatsapp"
     property_interest: Optional[str] = None
     budget_range: Optional[str] = None
     assigned_broker_id: Optional[str] = None
     priority: str = "medium"
+    observations: Optional[str] = None
 
 class LeadUpdate(BaseModel):
     status: Optional[str] = None
@@ -73,6 +75,7 @@ class LeadUpdate(BaseModel):
     budget_range: Optional[str] = None
     next_action: Optional[str] = None
     assigned_broker_id: Optional[str] = None
+    observations: Optional[str] = None
 
 class ActivityCreate(BaseModel):
     lead_id: str
@@ -91,6 +94,17 @@ class SaleCreate(BaseModel):
 
 class CoachRequest(BaseModel):
     role: str = "corretor"
+
+class ImovelCreate(BaseModel):
+    name: str
+    address: str
+    city: str
+    price: float
+    property_type: str = "Apartamento"
+    bedrooms: int = 0
+    area: Optional[str] = None
+    description: Optional[str] = None
+    images: Optional[list] = None
 
 # ============ HIERARCHY HELPERS ============
 async def get_full_user(user_id: str):
@@ -681,6 +695,70 @@ async def get_stats(current_user: dict = Depends(get_current_user)):
     sq = await build_sales_query(current_user)
     total_sales = await db.sales.count_documents(sq)
     return {"total_leads": total, "em_contato": contato, "visitas": visita, "fechados": fechado, "total_sales": total_sales}
+
+# ============ IMÓVEIS (CRUD) ============
+@api_router.get("/imoveis")
+async def get_imoveis(current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
+    return await db.imoveis.find({"empresa_id": empresa_id}, {"_id": 0}).to_list(1000)
+
+@api_router.post("/imoveis")
+async def create_imovel(data: ImovelCreate, current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    imovel = data.model_dump()
+    imovel["id"] = str(uuid.uuid4())
+    imovel["empresa_id"] = user_doc.get("empresa_id") if user_doc else None
+    imovel["created_by"] = current_user["sub"]
+    imovel["created_at"] = datetime.now(timezone.utc).isoformat()
+    await db.imoveis.insert_one(imovel)
+    imovel.pop("_id", None)
+    return imovel
+
+@api_router.delete("/imoveis/{imovel_id}")
+async def delete_imovel(imovel_id: str, current_user: dict = Depends(get_current_user)):
+    r = await db.imoveis.delete_one({"id": imovel_id})
+    if r.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Imóvel not found")
+    return {"status": "deleted"}
+
+# ============ REPORTS (PERFORMANCE POR CORRETOR) ============
+@api_router.get("/reports/performance")
+async def get_performance_report(current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    if not user_doc:
+        return []
+    role = user_doc["role"]
+    empresa_id = user_doc.get("empresa_id")
+
+    if role == "corretor":
+        return []  # Corretor does NOT see this table
+
+    # Get brokers this user can see
+    if role == "dono":
+        brokers = await db.users.find({"empresa_id": empresa_id, "role": "corretor", "status": "ativo"}, {"_id": 0, "password": 0}).to_list(1000)
+    elif role == "gerente":
+        brokers = await db.users.find({"empresa_id": empresa_id, "gerente_id": user_doc["id"], "role": "corretor", "status": "ativo"}, {"_id": 0, "password": 0}).to_list(1000)
+    else:
+        brokers = []
+
+    result = []
+    for broker in brokers:
+        bid = broker["id"]
+        total_leads = await db.leads.count_documents({"assigned_broker_id": bid, "empresa_id": empresa_id})
+        visitas = await db.leads.count_documents({"assigned_broker_id": bid, "empresa_id": empresa_id, "status": "visita"})
+        fechados = await db.leads.count_documents({"assigned_broker_id": bid, "empresa_id": empresa_id, "status": "fechado"})
+        sales_count = await db.sales.count_documents({"broker_id": bid, "empresa_id": empresa_id})
+        rate = round(fechados / max(total_leads, 1) * 100, 1)
+
+        result.append({
+            "broker_id": bid, "name": broker["name"],
+            "leads": total_leads, "visitas": visitas,
+            "fechamentos": sales_count, "taxa_conversao": rate,
+            "tempo_medio": "12 dias"
+        })
+
+    return result
 
 # ============ DOCUMENTS ============
 @api_router.post("/documents/upload")

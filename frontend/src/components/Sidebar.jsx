@@ -1,22 +1,21 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, GitBranch, Users, Briefcase, FileText, Home,
+  LayoutDashboard, GitBranch, Users, Handshake, FileText, Home,
   BarChart3, Trophy, DollarSign, Brain, Bell, Settings, LogOut, ChevronLeft
 } from 'lucide-react';
 
 const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
   const location = useLocation();
-  const isActive = (path) => location.pathname === path;
+  const isActive = (path) => location.pathname === path || (path === '/negocios' && location.pathname.startsWith('/negocios/'));
 
   const mainNav = [
     { path: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/pipeline', label: 'Pipeline', icon: GitBranch, roles: ['dono', 'gerente', 'corretor'] },
-    { path: '/clientes', label: 'Clientes', icon: Users, roles: ['dono', 'gerente', 'corretor'] },
-    { path: '/processos', label: 'Processos', icon: Briefcase, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/negocios', label: 'Negócios', icon: Handshake, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/documentos', label: 'Documentos', icon: FileText, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/imoveis', label: 'Imóveis', icon: Home, roles: ['dono', 'gerente', 'corretor'] },
-    { path: '/relatorios', label: 'Relatórios', icon: BarChart3, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/relatorios', label: 'Relatórios', icon: BarChart3, roles: ['dono', 'gerente'] },
     { path: '/ranking', label: 'Ranking', icon: Trophy, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/comissoes', label: 'Comissões', icon: DollarSign, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/coach', label: 'Coach IA', icon: Brain, roles: ['dono', 'gerente', 'corretor'] },

@@ -86,6 +86,16 @@ export const coachAPI = {
   analyze: (role) => api.post('/coach/analyze', { role }),
 };
 
+export const imoveisAPI = {
+  getAll: () => api.get('/imoveis'),
+  create: (data) => api.post('/imoveis', data),
+  delete: (id) => api.delete(`/imoveis/${id}`),
+};
+
+export const reportsAPI = {
+  performance: () => api.get('/reports/performance'),
+};
+
 export const usersAPI = {
   getAll: () => api.get('/users'),
   create: (data) => api.post('/users/create', data),
