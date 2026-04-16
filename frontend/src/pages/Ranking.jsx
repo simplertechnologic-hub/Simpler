@@ -1,18 +1,24 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Trophy } from 'lucide-react';
+import { rankingAPI } from '@/services/api';
 
-const RANKING_DATA = [
-  { pos: 1, broker: 'Ana Rodrigues', client: 'Marcos Souza', product: 'Condomínio Vista Verde - Apt 42', vgv: 'R$ 680.000,00', color: '#F59E0B' },
-  { pos: 2, broker: 'Pedro Santos', client: 'Ricardo Lima', product: 'Edifício Aurora - Apt 1201', vgv: 'R$ 520.000,00', color: '#94A3B8' },
-  { pos: 3, broker: 'Maria Oliveira', client: 'Juliana Martins', product: 'Residencial Parque das Flores - Casa 15', vgv: 'R$ 450.000,00', color: '#B45309' },
-  { pos: 4, broker: 'Carlos Ferreira', client: 'Fernando Costa', product: 'Edifício Aurora - Apt 802', vgv: 'R$ 380.000,00', color: '#64748B' },
-  { pos: 5, broker: 'Lucia Mendes', client: 'Roberto Almeida', product: 'Condomínio Vista Verde - Apt 31', vgv: 'R$ 400.000,00', color: '#64748B' },
-];
+const posColors = ['#F59E0B', '#94A3B8', '#B45309', '#64748B', '#64748B'];
 
 const Ranking = ({ user, onLogout }) => {
+  const [rankingData, setRankingData] = useState([]);
   const currentMonth = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+  useEffect(() => {
+    const fetchRanking = async () => {
+      try {
+        const res = await rankingAPI.get();
+        setRankingData(res.data?.sales || []);
+      } catch (e) { console.error('Ranking fetch error:', e); }
+    };
+    fetchRanking();
+  }, []);
 
   return (
     <Layout user={user} onLogout={onLogout}>
@@ -39,24 +45,24 @@ const Ranking = ({ user, onLogout }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {RANKING_DATA.map((row) => (
-                    <tr key={row.pos} className="border-b border-slate-100 hover:bg-slate-50 transition-colors" data-testid={`ranking-row-${row.pos}`}>
+                  {rankingData.map((row, idx) => (
+                    <tr key={row.id || idx} className="border-b border-slate-100 hover:bg-slate-50 transition-colors" data-testid={`ranking-row-${idx + 1}`}>
                       <td className="py-4 px-4">
-                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold" style={{ backgroundColor: row.color }}>
-                          {row.pos <= 3 ? <Trophy className="w-4 h-4" /> : row.pos}
+                        <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold" style={{ backgroundColor: posColors[idx] || '#64748B' }}>
+                          {idx < 3 ? <Trophy className="w-4 h-4" /> : idx + 1}
                         </div>
                       </td>
                       <td className="py-4 px-4">
-                        <p className="text-sm font-semibold text-slate-900">{row.broker}</p>
+                        <p className="text-sm font-semibold text-slate-900">{row.broker_name || 'Corretor'}</p>
                       </td>
                       <td className="py-4 px-4">
-                        <p className="text-sm text-slate-600">{row.client}</p>
+                        <p className="text-sm text-slate-600">{row.client_name}</p>
                       </td>
                       <td className="py-4 px-4">
-                        <p className="text-sm text-blue-600 font-medium">{row.product}</p>
+                        <p className="text-sm text-blue-600 font-medium">{row.property_name}</p>
                       </td>
                       <td className="py-4 px-4 text-right">
-                        <p className="text-sm font-bold text-slate-900">{row.vgv}</p>
+                        <p className="text-sm font-bold text-slate-900">R$ {Number(row.vgv).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</p>
                       </td>
                     </tr>
                   ))}

@@ -6,31 +6,28 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from 'sonner';
-
-const MOCK_USERS = [
-  { id: '1', email: 'adm@gmail.com', password: 'adm1234', name: 'Administrador', role: 'admin' },
-  { id: '2', email: 'corretor@gmail.com', password: 'corretor1234', name: 'Ana Rodrigues', role: 'corretor', phone: '+5511999999999' },
-];
+import { authAPI } from '@/services/api';
 
 const Login = ({ onLogin }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
 
-    setTimeout(() => {
-      const user = MOCK_USERS.find(u => u.email === email && u.password === password);
-      if (user) {
-        toast.success(`Bem-vindo(a), ${user.name}!`);
-        onLogin(user);
-      } else {
-        toast.error('E-mail ou senha incorretos');
-      }
+    try {
+      const response = await authAPI.login(email, password);
+      const { access_token, user } = response.data;
+      localStorage.setItem('hauscrm_token', access_token);
+      toast.success(`Bem-vindo(a), ${user.name}!`);
+      onLogin(user);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'E-mail ou senha incorretos');
+    } finally {
       setLoading(false);
-    }, 600);
+    }
   };
 
   return (

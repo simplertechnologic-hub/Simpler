@@ -1,0 +1,88 @@
+import axios from 'axios';
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
+
+const api = axios.create({ baseURL: API });
+
+// Attach token to every request
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('hauscrm_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Handle 401 errors
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('hauscrm_token');
+      localStorage.removeItem('hauscrm_user');
+      window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const authAPI = {
+  login: (email, password) => api.post('/auth/login', { email, password }),
+  register: (data) => api.post('/auth/register', data),
+  me: () => api.get('/auth/me'),
+};
+
+export const leadsAPI = {
+  getAll: () => api.get('/leads'),
+  get: (id) => api.get(`/leads/${id}`),
+  create: (data) => api.post('/leads', data),
+  update: (id, data) => api.put(`/leads/${id}`, data),
+  delete: (id) => api.delete(`/leads/${id}`),
+};
+
+export const activitiesAPI = {
+  getByLead: (leadId) => api.get(`/activities/${leadId}`),
+  create: (data) => api.post('/activities', data),
+};
+
+export const salesAPI = {
+  getAll: () => api.get('/sales'),
+  create: (data) => api.post('/sales', data),
+};
+
+export const statsAPI = {
+  get: () => api.get('/stats'),
+};
+
+export const rankingAPI = {
+  get: () => api.get('/ranking'),
+  history: () => api.get('/admin/ranking-history'),
+  reset: () => api.post('/admin/reset-ranking'),
+};
+
+export const commissionsAPI = {
+  get: () => api.get('/commissions'),
+};
+
+export const documentsAPI = {
+  getByLead: (leadId) => api.get(`/documents/${leadId}`),
+  upload: (leadId, docType, file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post(`/documents/upload?lead_id=${leadId}&document_type=${docType}`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  download: (docId) => api.get(`/documents/download/${docId}`, { responseType: 'blob' }),
+};
+
+export const coachAPI = {
+  analyze: (role) => api.post('/coach/analyze', { role }),
+};
+
+export const usersAPI = {
+  getAll: () => api.get('/users'),
+};
+
+export default api;

@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Users, PhoneCall, Eye, CheckCircle, Clock, TrendingUp } from 'lucide-react';
+import { statsAPI, leadsAPI, salesAPI } from '@/services/api';
 
 const leadsEtapaData = [
   { name: 'Novo Lead', value: 3 },
@@ -63,6 +64,41 @@ const StatCard = ({ title, value, icon: Icon, trend, iconBg, iconColor }) => (
 );
 
 const Dashboard = ({ user, onLogout }) => {
+  const [stats, setStats] = useState({ total_leads: 0, em_contato: 0, visitas: 0, fechados: 0 });
+  const [leads, setLeads] = useState([]);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [statsRes, leadsRes] = await Promise.all([statsAPI.get(), leadsAPI.getAll()]);
+        setStats(statsRes.data);
+        setLeads(leadsRes.data);
+      } catch (e) { console.error('Dashboard fetch error:', e); }
+    };
+    fetchData();
+  }, []);
+
+  // Compute leads by stage from real data
+  const stageMap = { 'novo-lead': 0, 'contato': 0, 'visita': 0, 'proposta': 0, 'fechado': 0 };
+  const originMap = {};
+  leads.forEach(l => {
+    stageMap[l.status] = (stageMap[l.status] || 0) + 1;
+    const o = (l.origin || 'outros').charAt(0).toUpperCase() + (l.origin || 'outros').slice(1);
+    originMap[o] = (originMap[o] || 0) + 1;
+  });
+
+  const leadsEtapaData = [
+    { name: 'Novo Lead', value: stageMap['novo-lead'] },
+    { name: 'Em Contato', value: stageMap['contato'] },
+    { name: 'Visita', value: stageMap['visita'] },
+    { name: 'Proposta', value: stageMap['proposta'] },
+    { name: 'Fechado', value: stageMap['fechado'] },
+  ];
+
+  const origemColors = { 'Whatsapp': '#3B82F6', 'Site': '#60A5FA', 'Indicacao': '#10B981', 'Portal': '#F59E0B' };
+  const origemData = Object.entries(originMap).map(([name, value]) => ({
+    name, value, color: origemColors[name] || '#64748B'
+  }));
   return (
     <Layout user={user} onLogout={onLogout}>
       <div className="p-6 lg:p-8 animate-fade-in">
@@ -73,10 +109,10 @@ const Dashboard = ({ user, onLogout }) => {
 
         {/* Stat Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <StatCard title="Total Leads" value="10" icon={Users} trend="+12%" iconBg="bg-blue-50" iconColor="text-blue-600" />
-          <StatCard title="Em Contato" value="2" icon={PhoneCall} trend="+5%" iconBg="bg-emerald-50" iconColor="text-emerald-600" />
-          <StatCard title="Visitas" value="2" icon={Eye} trend="+18%" iconBg="bg-amber-50" iconColor="text-amber-600" />
-          <StatCard title="Fechados" value="1" icon={CheckCircle} trend="+2%" iconBg="bg-green-50" iconColor="text-green-600" />
+          <StatCard title="Total Leads" value={String(stats.total_leads)} icon={Users} trend="+12%" iconBg="bg-blue-50" iconColor="text-blue-600" />
+          <StatCard title="Em Contato" value={String(stats.em_contato)} icon={PhoneCall} trend="+5%" iconBg="bg-emerald-50" iconColor="text-emerald-600" />
+          <StatCard title="Visitas" value={String(stats.visitas)} icon={Eye} trend="+18%" iconBg="bg-amber-50" iconColor="text-amber-600" />
+          <StatCard title="Fechados" value={String(stats.fechados)} icon={CheckCircle} trend="+2%" iconBg="bg-green-50" iconColor="text-green-600" />
         </div>
 
         {/* Charts Row */}

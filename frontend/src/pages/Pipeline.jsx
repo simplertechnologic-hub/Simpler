@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Phone, Clock } from 'lucide-react';
+import { leadsAPI } from '@/services/api';
+import { toast } from 'sonner';
 
 const STAGES = [
   { id: 'novo-lead', title: 'Novo Lead', color: '#3B82F6', dotColor: 'bg-blue-500' },
@@ -79,12 +81,39 @@ const LeadCard = ({ lead, index }) => (
 );
 
 const Pipeline = ({ user, onLogout }) => {
-  const [leads, setLeads] = useState(MOCK_LEADS);
+  const [leads, setLeads] = useState([]);
 
-  const handleDragEnd = (result) => {
+  useEffect(() => {
+    const fetchLeads = async () => {
+      try {
+        const res = await leadsAPI.getAll();
+        // Map API leads to pipeline card format
+        const mapped = res.data.map(l => ({
+          id: l.id,
+          name: l.name,
+          property: l.property_interest || '',
+          phone: l.phone,
+          broker: 'Corretor',
+          brokerInitials: l.name.split(' ').map(n => n[0]).join('').slice(0, 2),
+          brokerColor: '#3B82F6',
+          time: l.created_at ? new Date(l.created_at).toLocaleDateString('pt-BR') : '',
+          origin: (l.origin || 'outros').charAt(0).toUpperCase() + (l.origin || 'outros').slice(1),
+          stage: l.status || 'novo-lead',
+        }));
+        setLeads(mapped);
+      } catch (e) { console.error('Pipeline fetch error:', e); }
+    };
+    fetchLeads();
+  }, []);
+
+  const handleDragEnd = async (result) => {
     if (!result.destination) return;
     const { destination, draggableId } = result;
     setLeads(prev => prev.map(l => l.id === draggableId ? { ...l, stage: destination.droppableId } : l));
+    try {
+      await leadsAPI.update(draggableId, { status: destination.droppableId });
+      toast.success('Lead movido!');
+    } catch (e) { console.error('Update error:', e); }
   };
 
   return (

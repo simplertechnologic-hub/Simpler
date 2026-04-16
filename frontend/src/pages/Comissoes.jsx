@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { DollarSign, TrendingUp, MapPin, Building2 } from 'lucide-react';
+import { commissionsAPI } from '@/services/api';
 
 const vgvMensalData = [
   { month: 'Jan', vgv: 520000, comissao: 15600 },
@@ -38,6 +39,31 @@ const StatCard = ({ title, value, icon: Icon, iconBg, iconColor }) => (
 );
 
 const Comissoes = ({ user, onLogout }) => {
+  const [data, setData] = useState(null);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const res = await commissionsAPI.get();
+        setData(res.data);
+      } catch (e) { console.error('Commissions fetch error:', e); }
+    };
+    fetchData();
+  }, []);
+
+  const totalVgv = data?.total_vgv || 0;
+  const totalCommission = data?.total_commission || 0;
+  const topRegion = data?.top_region || 'N/A';
+  const topDeveloper = data?.top_developer || 'N/A';
+
+  const regionColors = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6'];
+  const regiaoData = data?.regions ? Object.entries(data.regions).map(([name, value], i) => ({
+    name, value, color: regionColors[i % regionColors.length]
+  })) : [];
+
+  const incorporadoraData = data?.developers ? Object.entries(data.developers).map(([name, vendas]) => ({
+    name, vendas
+  })).sort((a, b) => b.vendas - a.vendas) : [];
   return (
     <Layout user={user} onLogout={onLogout}>
       <div className="p-6 lg:p-8 animate-fade-in">
@@ -48,10 +74,10 @@ const Comissoes = ({ user, onLogout }) => {
 
         {/* Stat Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <StatCard title="VGV Total" value="R$ 2.430.000,00" icon={DollarSign} iconBg="bg-green-50" iconColor="text-green-600" />
-          <StatCard title="Comissão Total" value="R$ 72.900,00" icon={TrendingUp} iconBg="bg-blue-50" iconColor="text-blue-600" />
-          <StatCard title="Região mais vendida" value="Zona Sul" icon={MapPin} iconBg="bg-amber-50" iconColor="text-amber-600" />
-          <StatCard title="Top Incorporadora" value="MRV" icon={Building2} iconBg="bg-purple-50" iconColor="text-purple-600" />
+          <StatCard title="VGV Total" value={`R$ ${(totalVgv).toLocaleString('pt-BR', {minimumFractionDigits: 2})}`} icon={DollarSign} iconBg="bg-green-50" iconColor="text-green-600" />
+          <StatCard title="Comissão Total" value={`R$ ${(totalCommission).toLocaleString('pt-BR', {minimumFractionDigits: 2})}`} icon={TrendingUp} iconBg="bg-blue-50" iconColor="text-blue-600" />
+          <StatCard title="Região mais vendida" value={topRegion} icon={MapPin} iconBg="bg-amber-50" iconColor="text-amber-600" />
+          <StatCard title="Top Incorporadora" value={topDeveloper} icon={Building2} iconBg="bg-purple-50" iconColor="text-purple-600" />
         </div>
 
         {/* Charts */}

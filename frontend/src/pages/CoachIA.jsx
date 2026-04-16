@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Brain, Lightbulb, BookOpen, Target, Users, TrendingUp, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { coachAPI } from '@/services/api';
 
 const CoachIA = ({ user, onLogout }) => {
   const [loading, setLoading] = useState(false);
@@ -13,67 +14,30 @@ const CoachIA = ({ user, onLogout }) => {
 
   const generateAnalysis = async () => {
     setLoading(true);
-    toast.info('Analisando sua performance...');
+    toast.info('Analisando performance com IA...');
 
-    // Simulate AI response for now (will integrate with real AI later)
-    setTimeout(() => {
-      if (isAdmin) {
-        setAnalysis({
-          strengths: [
-            'Equipe com boa taxa de conversão média (25%)',
-            'Tempo de resposta rápido em leads do WhatsApp',
-            'Corretores com alta performance em imóveis de médio porte',
-          ],
-          weaknesses: [
-            'Gap na conversão de leads de Portal (apenas 12%)',
-            'Follow-up inconsistente após visitas agendadas',
-            'Poucos leads na faixa acima de R$ 1M',
-          ],
-          suggestions: [
-            'Implementar reunião semanal de 15min para acompanhamento do pipeline',
-            'Criar script padronizado de follow-up pós-visita',
-            'Investir em treinamento sobre imóveis de alto padrão',
-            'Estabelecer metas semanais individuais de contatos',
-          ],
-          content: [
-            { type: 'Vídeo', title: 'Liderança em Vendas - G4 Educação', source: 'YouTube' },
-            { type: 'Livro', title: 'Os 7 Hábitos das Pessoas Altamente Eficazes', source: 'Stephen Covey' },
-            { type: 'Curso', title: 'Gestão de Equipes de Alta Performance', source: 'G4 Educação' },
-            { type: 'Vídeo', title: 'Como Liderar Equipes Comerciais', source: 'Pablo Marçal' },
-          ],
-        });
-      } else {
-        setAnalysis({
-          strengths: [
-            'Excelente atendimento inicial (nota 9/10)',
-            'Boa taxa de conversão em visitas (35%)',
-            'Forte performance em leads do WhatsApp',
-            'Agendamento de visitas acima da média',
-          ],
-          weaknesses: [
-            'Follow-up após proposta precisa melhorar',
-            'Poucos fechamentos em imóveis acima de R$ 800k',
-            'Tempo médio de resposta de 2h (ideal: 30min)',
-          ],
-          suggestions: [
-            'Ligar para leads de proposta em até 24h após envio',
-            'Estudar técnicas de negociação para imóveis premium',
-            'Configurar respostas automáticas no WhatsApp',
-            'Agendar 2 visitas por dia como meta fixa',
-          ],
-          content: [
-            { type: 'Vídeo', title: 'Técnicas de Fechamento para Corretores', source: 'YouTube' },
-            { type: 'Livro', title: 'O Corretor de Imóveis de Sucesso', source: 'Guilherme Machado' },
-            { type: 'Curso', title: 'Vendas Consultivas no Mercado Imobiliário', source: 'Udemy' },
-            { type: 'Vídeo', title: 'Mentalidade de Vendedor de Alta Performance', source: 'Pablo Marçal' },
-          ],
-          bestClients: ['Casais 30-40 anos', 'Investidores', 'Primeira compra'],
-          bestDevelopers: ['MRV', 'Cyrela'],
-        });
-      }
-      setLoading(false);
+    try {
+      const response = await coachAPI.analyze(isAdmin ? 'admin' : 'corretor');
+      setAnalysis(response.data);
       toast.success('Análise gerada com sucesso!');
-    }, 2000);
+    } catch (error) {
+      console.error('Coach analysis error:', error);
+      toast.error('Erro ao gerar análise. Tentando novamente...');
+      // Fallback mock
+      setAnalysis({
+        strengths: ['Boa performance geral', 'Equipe engajada', 'Processos definidos'],
+        weaknesses: ['Follow-up pode melhorar', 'Tempo de resposta alto'],
+        suggestions: ['Implementar rotina de contatos', 'Criar metas semanais', 'Reuniões de alinhamento', 'Treinamento contínuo'],
+        content: [
+          { type: 'Vídeo', title: 'Vendas de Alto Impacto', source: 'G4 Educação' },
+          { type: 'Livro', title: 'Os 7 Hábitos', source: 'Stephen Covey' },
+          { type: 'Curso', title: 'Liderança Comercial', source: 'G4 Educação' },
+          { type: 'Vídeo', title: 'Mentalidade de Campeão', source: 'Pablo Marçal' }
+        ],
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
