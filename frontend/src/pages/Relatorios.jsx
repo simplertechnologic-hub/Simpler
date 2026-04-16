@@ -18,7 +18,7 @@ const Relatorios = ({ user, onLogout }) => {
   if (isCorretor) {
     return (
       <Layout user={user} onLogout={onLogout}>
-        <div className="p-6 lg:p-8 animate-fade-in">
+        <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">Relatórios</h1>
           <p className="text-sm text-slate-500">Você não tem permissão para visualizar esta tabela.</p>
         </div>
@@ -28,7 +28,7 @@ const Relatorios = ({ user, onLogout }) => {
 
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="relatorios-title">Relatórios</h1>
           <p className="text-sm text-slate-500 mt-0.5">Performance por Corretor</p>

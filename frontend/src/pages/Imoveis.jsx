@@ -38,7 +38,7 @@ const Imoveis = ({ user, onLogout }) => {
 
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="imoveis-title">Imóveis</h1>
@@ -82,7 +82,7 @@ const Imoveis = ({ user, onLogout }) => {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
             {imoveis.map(im => (
               <Card key={im.id} className="border border-slate-200 shadow-sm hover:shadow-md transition-all" data-testid={`imovel-${im.id}`}>
                 <CardContent className="p-5">

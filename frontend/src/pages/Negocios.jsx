@@ -29,15 +29,15 @@ const Negocios = ({ user, onLogout }) => {
 
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="negocios-title">Negócios</h1>
           <p className="text-sm text-slate-500 mt-0.5">Todos os clientes e negócios em andamento</p>
         </div>
 
         <Card className="border border-slate-200 shadow-sm">
-          <CardContent className="p-0">
-            <table className="w-full">
+          <CardContent className="p-0 overflow-x-auto">
+            <table className="w-full min-w-[600px]">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
                   <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Cliente</th>

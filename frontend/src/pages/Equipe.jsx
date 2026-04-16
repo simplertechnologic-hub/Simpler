@@ -85,7 +85,7 @@ const Equipe = ({ user, onLogout }) => {
 
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="equipe-title">
@@ -189,7 +189,7 @@ const Equipe = ({ user, onLogout }) => {
         )}
 
         {/* Users Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
           {activeUsers.map(u => {
             const rc = roleConfig[u.role] || roleConfig.corretor;
             const sc = statusConfig[u.status] || statusConfig.ativo;

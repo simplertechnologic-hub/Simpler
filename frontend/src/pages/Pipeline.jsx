@@ -145,7 +145,7 @@ const Pipeline = ({ user, onLogout }) => {
 
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in h-full flex flex-col">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in h-full flex flex-col">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="pipeline-title">Pipeline de Vendas</h1>
@@ -195,7 +195,7 @@ const Pipeline = ({ user, onLogout }) => {
               {STAGES.map(stage => {
                 const stageLeads = leads.filter(l => l.status === stage.id);
                 return (
-                  <div key={stage.id} className="w-64 flex-shrink-0" data-testid={`column-${stage.id}`}>
+                  <div key={stage.id} className="w-60 sm:w-64 lg:w-72 flex-shrink-0" data-testid={`column-${stage.id}`}>
                     <div className="flex items-center gap-2 mb-3 px-1">
                       <div className={`w-2.5 h-2.5 rounded-full ${stage.dotColor}`} />
                       <span className="text-sm font-semibold text-slate-700">{stage.title}</span>

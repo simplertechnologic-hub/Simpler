@@ -66,7 +66,7 @@ const Ranking = ({ user, onLogout }) => {
 
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -78,7 +78,7 @@ const Ranking = ({ user, onLogout }) => {
         </div>
 
         {/* Month Navigator */}
-        <div className="flex items-center justify-between mb-6" data-testid="month-navigator">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6" data-testid="month-navigator">
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -90,7 +90,7 @@ const Ranking = ({ user, onLogout }) => {
               <ChevronLeft className="w-4 h-4" />
             </Button>
 
-            <div className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg min-w-[200px] justify-center">
+            <div className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white border border-slate-200 rounded-lg min-w-[160px] sm:min-w-[200px] justify-center">
               <Calendar className="w-4 h-4 text-blue-600" strokeWidth={1.8} />
               <span className="text-sm font-semibold text-slate-900" data-testid="month-label">{monthLabel}</span>
               {!isCurrentMonth && (
@@ -129,7 +129,7 @@ const Ranking = ({ user, onLogout }) => {
         </div>
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:gap-4 mb-6">
           <Card className="border border-slate-200 shadow-sm" data-testid="kpi-vendas">
             <CardContent className="p-5">
               <div className="p-2.5 rounded-xl bg-blue-50 w-fit mb-3">

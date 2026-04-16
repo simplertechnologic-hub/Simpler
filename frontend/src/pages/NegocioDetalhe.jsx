@@ -124,7 +124,7 @@ const NegocioDetalhe = ({ user, onLogout }) => {
 
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         <Button variant="ghost" size="sm" onClick={() => navigate('/negocios')} className="gap-1.5 text-slate-500 hover:text-slate-900 mb-3" data-testid="back-btn">
           <ArrowLeft className="w-4 h-4" /> Voltar
         </Button>

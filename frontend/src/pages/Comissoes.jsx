@@ -36,7 +36,7 @@ const Comissoes = ({ user, onLogout }) => {
 
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="comissoes-title">Comissões</h1>
@@ -64,7 +64,7 @@ const Comissoes = ({ user, onLogout }) => {
         )}
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-6">
           <Card className="border border-slate-200 shadow-sm">
             <CardContent className="p-5">
               <div className="p-2.5 rounded-xl bg-blue-50 w-fit mb-3"><DollarSign className="w-5 h-5 text-blue-600" /></div>

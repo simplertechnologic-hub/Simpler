@@ -2,10 +2,10 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Users, Handshake, FileText, Home,
-  BarChart3, Trophy, DollarSign, Brain, Bell, Settings, LogOut, ChevronLeft
+  BarChart3, Trophy, DollarSign, Brain, Bell, Settings, LogOut, ChevronLeft, X
 } from 'lucide-react';
 
-const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
+const Sidebar = ({ user, onLogout, collapsed, setCollapsed, onNavClick }) => {
   const location = useLocation();
   const isActive = (path) => location.pathname === path || (path === '/negocios' && location.pathname.startsWith('/negocios/'));
 
@@ -29,6 +29,10 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
 
   const filteredMain = mainNav.filter(item => item.roles.includes(user?.role));
 
+  const handleNavClick = () => {
+    if (onNavClick) onNavClick();
+  };
+
   return (
     <aside
       className={`${collapsed ? 'w-20' : 'w-[220px]'} bg-[#0F172A] h-screen flex flex-col transition-all duration-300 flex-shrink-0`}
@@ -45,12 +49,17 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
         {collapsed && (
           <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white text-sm font-bold">IM</div>
         )}
+        {/* Close button on mobile, collapse on desktop */}
         <button
-          onClick={() => setCollapsed(!collapsed)}
+          onClick={() => { if (window.innerWidth < 1024 && onNavClick) onNavClick(); else setCollapsed(!collapsed); }}
           className="text-slate-400 hover:text-white transition-colors"
           data-testid="toggle-sidebar"
         >
-          <ChevronLeft className={`w-4 h-4 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
+          {window.innerWidth < 1024 ? (
+            <X className="w-5 h-5 lg:hidden" />
+          ) : (
+            <ChevronLeft className={`w-4 h-4 transition-transform ${collapsed ? 'rotate-180' : ''}`} />
+          )}
         </button>
       </div>
 
@@ -60,7 +69,7 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
           const Icon = item.icon;
           const active = isActive(item.path);
           return (
-            <Link key={item.path} to={item.path} data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, '-')}`}>
+            <Link key={item.path} to={item.path} onClick={handleNavClick} data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, '-')}`}>
               <div
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-200 group relative ${
                   active
@@ -70,8 +79,8 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
               >
                 {active && <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-blue-400 rounded-r-full" />}
                 <Icon className="w-[18px] h-[18px] flex-shrink-0" strokeWidth={1.8} />
-                {!collapsed && <span className="font-medium">{item.label}</span>}
-                {active && !collapsed && <div className="ml-auto w-2 h-2 bg-blue-300 rounded-full" />}
+                {!collapsed && <span className="font-medium truncate">{item.label}</span>}
+                {active && !collapsed && <div className="ml-auto w-2 h-2 bg-blue-300 rounded-full flex-shrink-0" />}
               </div>
             </Link>
           );
@@ -83,7 +92,7 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed }) => {
         {bottomNav.map((item) => {
           const Icon = item.icon;
           return (
-            <Link key={item.path} to={item.path} data-testid={`nav-${item.label.toLowerCase()}`}>
+            <Link key={item.path} to={item.path} onClick={handleNavClick} data-testid={`nav-${item.label.toLowerCase()}`}>
               <div className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5 transition-all duration-200">
                 <Icon className="w-[18px] h-[18px] flex-shrink-0" strokeWidth={1.8} />
                 {!collapsed && <span className="font-medium">{item.label}</span>}

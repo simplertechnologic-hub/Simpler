@@ -101,14 +101,14 @@ const Dashboard = ({ user, onLogout }) => {
   }));
   return (
     <Layout user={user} onLogout={onLogout}>
-      <div className="p-6 lg:p-8 animate-fade-in">
+      <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="dashboard-title">Dashboard</h1>
           <p className="text-sm text-slate-500 mt-0.5">Visão geral da operação</p>
         </div>
 
         {/* Stat Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-6">
           <StatCard title="Total Leads" value={String(stats.total_leads)} icon={Users} trend="+12%" iconBg="bg-blue-50" iconColor="text-blue-600" />
           <StatCard title="Em Contato" value={String(stats.em_contato)} icon={PhoneCall} trend="+5%" iconBg="bg-emerald-50" iconColor="text-emerald-600" />
           <StatCard title="Visitas" value={String(stats.visitas)} icon={Eye} trend="+18%" iconBg="bg-amber-50" iconColor="text-amber-600" />

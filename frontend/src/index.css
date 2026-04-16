@@ -79,3 +79,20 @@ h1, h2, h3, h4, h5, h6 {
 .animate-fade-in {
     animation: fadeIn 0.3s ease-out forwards;
 }
+
+/* Mobile touch improvements */
+@media (max-width: 1023px) {
+    .kanban-scrollbar {
+        -webkit-overflow-scrolling: touch;
+    }
+    table {
+        font-size: 13px;
+    }
+}
+
+/* Safe area for notch devices */
+@supports (padding: env(safe-area-inset-bottom)) {
+    .App {
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+}
