@@ -1,171 +1,156 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { DollarSign, TrendingUp, MapPin, Building2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { DollarSign, TrendingUp, CheckCircle, Clock, ChevronLeft, ChevronRight, Calendar, Bell } from 'lucide-react';
 import { commissionsAPI } from '@/services/api';
 
-const vgvMensalData = [
-  { month: 'Jan', vgv: 520000, comissao: 15600 },
-  { month: 'Fev', vgv: 680000, comissao: 20400 },
-  { month: 'Mar', vgv: 750000, comissao: 22500 },
-  { month: 'Abr', vgv: 480000, comissao: 14400 },
-];
-
-const regiaoData = [
-  { name: 'Zona Sul', value: 45, color: '#3B82F6' },
-  { name: 'Zona Oeste', value: 25, color: '#10B981' },
-  { name: 'Centro', value: 20, color: '#F59E0B' },
-  { name: 'Zona Norte', value: 10, color: '#8B5CF6' },
-];
-
-const incorporadoraData = [
-  { name: 'MRV', vendas: 8 },
-  { name: 'Cyrela', vendas: 5 },
-  { name: 'Eztec', vendas: 3 },
-  { name: 'Tenda', vendas: 2 },
-];
-
-const StatCard = ({ title, value, icon: Icon, iconBg, iconColor }) => (
-  <Card className="border border-slate-200 shadow-sm">
-    <CardContent className="p-5">
-      <div className={`p-2.5 rounded-xl ${iconBg} w-fit mb-3`}>
-        <Icon className={`w-5 h-5 ${iconColor}`} strokeWidth={1.8} />
-      </div>
-      <div className="text-2xl font-bold text-slate-900 tracking-tight">{value}</div>
-      <p className="text-sm text-slate-500 mt-0.5">{title}</p>
-    </CardContent>
-  </Card>
-);
+const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
 const Comissoes = ({ user, onLogout }) => {
+  const now = new Date();
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [year, setYear] = useState(now.getFullYear());
   const [data, setData] = useState(null);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const res = await commissionsAPI.get();
-        setData(res.data);
-      } catch (e) { console.error('Commissions fetch error:', e); }
-    };
-    fetchData();
-  }, []);
+  const isCurrentMonth = month === (now.getMonth() + 1) && year === now.getFullYear();
+
+  const fetchData = useCallback(async () => {
+    try { const r = await commissionsAPI.get(month, year); setData(r.data); } catch (e) { console.error(e); }
+  }, [month, year]);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const prevMonth = () => { if (month === 1) { setMonth(12); setYear(y => y - 1); } else { setMonth(m => m - 1); } };
+  const nextMonth = () => { if (isCurrentMonth) return; if (month === 12) { setMonth(1); setYear(y => y + 1); } else { setMonth(m => m + 1); } };
 
   const totalVgv = data?.total_vgv || 0;
-  const totalCommission = data?.total_commission || 0;
-  const topRegion = data?.top_region || 'N/A';
-  const topDeveloper = data?.top_developer || 'N/A';
+  const totalComm = data?.total_commission || 0;
+  const received = data?.received || 0;
+  const pending = data?.pending || 0;
+  const notifications = data?.notifications || [];
 
-  const regionColors = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6'];
-  const regiaoData = data?.regions ? Object.entries(data.regions).map(([name, value], i) => ({
-    name, value, color: regionColors[i % regionColors.length]
-  })) : [];
+  const monthlyData = data?.monthly ? Object.entries(data.monthly).map(([k, v]) => ({ month: k, vgv: v.vgv, comissao: v.comissao })) : [];
 
-  const incorporadoraData = data?.developers ? Object.entries(data.developers).map(([name, vendas]) => ({
-    name, vendas
-  })).sort((a, b) => b.vendas - a.vendas) : [];
   return (
     <Layout user={user} onLogout={onLogout}>
       <div className="p-6 lg:p-8 animate-fade-in">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="comissoes-title">Comissões</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Visão geral de todas as comissões</p>
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="comissoes-title">Comissões</h1>
+            <p className="text-sm text-slate-500 mt-0.5">Inteligência financeira</p>
+          </div>
+          {/* Month Nav */}
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={prevMonth} className="h-9 w-9 p-0" data-testid="prev-month"><ChevronLeft className="w-4 h-4" /></Button>
+            <div className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg min-w-[180px] justify-center">
+              <Calendar className="w-4 h-4 text-blue-600" />
+              <span className="text-sm font-semibold text-slate-900">{MONTH_NAMES[month - 1]} {year}</span>
+            </div>
+            <Button variant="outline" size="sm" onClick={nextMonth} disabled={isCurrentMonth} className="h-9 w-9 p-0" data-testid="next-month"><ChevronRight className="w-4 h-4" /></Button>
+          </div>
         </div>
 
-        {/* Stat Cards */}
+        {/* Notifications */}
+        {notifications.length > 0 && (
+          <div className="mb-4 p-3 bg-amber-50 rounded-xl border border-amber-200" data-testid="commission-notifications">
+            <div className="flex items-center gap-2 mb-2"><Bell className="w-4 h-4 text-amber-600" /><span className="text-sm font-semibold text-amber-800">Verificar recebimentos</span></div>
+            {notifications.slice(0, 3).map((n, i) => (
+              <p key={i} className="text-xs text-amber-700 ml-6">{n.message} - R$ {n.amount?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+            ))}
+          </div>
+        )}
+
+        {/* KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <StatCard title="VGV Total" value={`R$ ${(totalVgv).toLocaleString('pt-BR', {minimumFractionDigits: 2})}`} icon={DollarSign} iconBg="bg-green-50" iconColor="text-green-600" />
-          <StatCard title="Comissão Total" value={`R$ ${(totalCommission).toLocaleString('pt-BR', {minimumFractionDigits: 2})}`} icon={TrendingUp} iconBg="bg-blue-50" iconColor="text-blue-600" />
-          <StatCard title="Região mais vendida" value={topRegion} icon={MapPin} iconBg="bg-amber-50" iconColor="text-amber-600" />
-          <StatCard title="Top Incorporadora" value={topDeveloper} icon={Building2} iconBg="bg-purple-50" iconColor="text-purple-600" />
+          <Card className="border border-slate-200 shadow-sm">
+            <CardContent className="p-5">
+              <div className="p-2.5 rounded-xl bg-blue-50 w-fit mb-3"><DollarSign className="w-5 h-5 text-blue-600" /></div>
+              <div className="text-2xl font-bold text-slate-900">R$ {totalVgv.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+              <p className="text-sm text-slate-500 mt-0.5">VGV Total</p>
+            </CardContent>
+          </Card>
+          <Card className="border border-slate-200 shadow-sm">
+            <CardContent className="p-5">
+              <div className="p-2.5 rounded-xl bg-emerald-50 w-fit mb-3"><TrendingUp className="w-5 h-5 text-emerald-600" /></div>
+              <div className="text-2xl font-bold text-slate-900">R$ {totalComm.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+              <p className="text-sm text-slate-500 mt-0.5">Comissão Total</p>
+            </CardContent>
+          </Card>
+          <Card className="border border-slate-200 shadow-sm border-l-4 border-l-emerald-500">
+            <CardContent className="p-5">
+              <div className="p-2.5 rounded-xl bg-emerald-50 w-fit mb-3"><CheckCircle className="w-5 h-5 text-emerald-600" /></div>
+              <div className="text-2xl font-bold text-emerald-600">R$ {received.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+              <p className="text-sm text-slate-500 mt-0.5">Já Recebido</p>
+            </CardContent>
+          </Card>
+          <Card className="border border-slate-200 shadow-sm border-l-4 border-l-amber-500">
+            <CardContent className="p-5">
+              <div className="p-2.5 rounded-xl bg-amber-50 w-fit mb-3"><Clock className="w-5 h-5 text-amber-600" /></div>
+              <div className="text-2xl font-bold text-amber-600">R$ {pending.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+              <p className="text-sm text-slate-500 mt-0.5">A Receber</p>
+            </CardContent>
+          </Card>
         </div>
 
-        {/* Charts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-          <Card className="border border-slate-200 shadow-sm" data-testid="vgv-mensal-chart">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold text-slate-900">VGV Mensal</CardTitle>
-            </CardHeader>
+        {/* Chart */}
+        {monthlyData.length > 0 && (
+          <Card className="border border-slate-200 shadow-sm mb-6" data-testid="monthly-chart">
+            <CardHeader className="pb-2"><CardTitle className="text-base font-semibold text-slate-900">Resultado Mensal</CardTitle></CardHeader>
             <CardContent>
               <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={vgvMensalData} barSize={45}>
+                <BarChart data={monthlyData} barSize={40}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: '#64748B' }}
-                    axisLine={false}
-                    tickLine={false}
-                    tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
-                  />
-                  <Tooltip
-                    contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
-                    formatter={(value) => [`R$ ${value.toLocaleString('pt-BR')}`, 'VGV']}
-                  />
-                  <Bar dataKey="vgv" fill="#3B82F6" radius={[6, 6, 0, 0]} name="VGV" />
-                  <Bar dataKey="comissao" fill="#10B981" radius={[6, 6, 0, 0]} name="Comissão" />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} formatter={v => [`R$ ${v.toLocaleString('pt-BR')}`, '']} />
+                  <Bar dataKey="vgv" fill="#3B82F6" name="VGV" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="comissao" fill="#10B981" name="Comissão" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </CardContent>
           </Card>
+        )}
 
-          <Card className="border border-slate-200 shadow-sm" data-testid="regiao-chart">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold text-slate-900">Região mais vendida</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={230}>
-                <PieChart>
-                  <Pie
-                    data={regiaoData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={65}
-                    outerRadius={95}
-                    dataKey="value"
-                    strokeWidth={3}
-                    stroke="#fff"
-                  >
-                    {regiaoData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="flex items-center justify-center gap-4 mt-2">
-                {regiaoData.map((item) => (
-                  <div key={item.name} className="flex items-center gap-1.5">
-                    <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                    <span className="text-xs text-slate-600">{item.name}</span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Incorporadoras Table */}
-        <Card className="border border-slate-200 shadow-sm" data-testid="incorporadoras-table">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-base font-semibold text-slate-900">Vendas por Incorporadora</CardTitle>
-          </CardHeader>
+        {/* Sales Table */}
+        <Card className="border border-slate-200 shadow-sm" data-testid="sales-table">
+          <CardHeader className="pb-0"><CardTitle className="text-base font-semibold text-slate-900">Vendas</CardTitle></CardHeader>
           <CardContent className="pt-4">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-slate-200">
-                  <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Incorporadora</th>
-                  <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Vendas</th>
-                </tr>
-              </thead>
-              <tbody>
-                {incorporadoraData.map((row) => (
-                  <tr key={row.name} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                    <td className="py-4 px-4 text-sm font-medium text-slate-900">{row.name}</td>
-                    <td className="py-4 px-4 text-right text-sm font-semibold text-slate-700">{row.vendas}</td>
+            {(data?.sales?.length || 0) === 0 ? (
+              <p className="text-center py-8 text-sm text-slate-500">Nenhuma venda neste período</p>
+            ) : (
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-slate-200">
+                    <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-3">Cliente</th>
+                    <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-3">Empreendimento</th>
+                    <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-3">VGV</th>
+                    <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-3">Comissão</th>
+                    <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-3">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.sales.map((s, i) => {
+                    const isReceived = s.commission_receive_date && s.commission_receive_date <= new Date().toISOString();
+                    return (
+                      <tr key={s.id || i} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className="py-3 px-3 text-sm text-slate-900">{s.client_name}</td>
+                        <td className="py-3 px-3 text-sm text-blue-600 font-medium">{s.property_name}</td>
+                        <td className="py-3 px-3 text-sm text-right font-semibold">R$ {(s.vgv || 0).toLocaleString('pt-BR')}</td>
+                        <td className="py-3 px-3 text-sm text-right font-semibold text-emerald-600">R$ {(s.commission_amount || 0).toLocaleString('pt-BR')}</td>
+                        <td className="py-3 px-3 text-center">
+                          <Badge className={isReceived ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}>
+                            {isReceived ? 'Recebido' : 'A receber'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </CardContent>
         </Card>
       </div>

@@ -7,11 +7,13 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { leadsAPI } from '@/services/api';
 
 const statusMap = {
-  'novo-lead': { label: 'Novo Lead', color: 'bg-blue-100 text-blue-700' },
-  'contato': { label: 'Em Contato', color: 'bg-amber-100 text-amber-700' },
+  'novo-lead': { label: 'Lead Novo', color: 'bg-blue-100 text-blue-700' },
+  'atendimento': { label: 'Em Atendimento', color: 'bg-amber-100 text-amber-700' },
+  'contato': { label: 'Em Atendimento', color: 'bg-amber-100 text-amber-700' },
   'visita': { label: 'Visita', color: 'bg-orange-100 text-orange-700' },
   'proposta': { label: 'Proposta', color: 'bg-purple-100 text-purple-700' },
   'fechado': { label: 'Fechado', color: 'bg-emerald-100 text-emerald-700' },
+  'perdido': { label: 'Perdido', color: 'bg-red-100 text-red-700' },
 };
 
 const Negocios = ({ user, onLogout }) => {

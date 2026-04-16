@@ -67,7 +67,13 @@ export const rankingAPI = {
 };
 
 export const commissionsAPI = {
-  get: () => api.get('/commissions'),
+  get: (month, year) => {
+    const params = new URLSearchParams();
+    if (month) params.append('month', month);
+    if (year) params.append('year', year);
+    const qs = params.toString();
+    return api.get(`/commissions${qs ? '?' + qs : ''}`);
+  },
 };
 
 export const documentsAPI = {
@@ -101,6 +107,7 @@ export const usersAPI = {
   create: (data) => api.post('/users/create', data),
   approve: (id) => api.put(`/users/${id}/approve`),
   reject: (id) => api.put(`/users/${id}/reject`),
+  edit: (id, data) => api.put(`/users/${id}/edit`, data),
   getGerentes: () => api.get('/users/gerentes'),
 };
 

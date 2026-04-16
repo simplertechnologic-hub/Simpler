@@ -11,13 +11,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Phone, Clock, Plus } from 'lucide-react';
 import { leadsAPI, usersAPI } from '@/services/api';
 import { toast } from 'sonner';
+import confetti from 'canvas-confetti';
 
 const STAGES = [
-  { id: 'novo-lead', title: 'Novo Lead', dotColor: 'bg-blue-500' },
-  { id: 'contato', title: 'Em Contato', dotColor: 'bg-amber-500' },
+  { id: 'novo-lead', title: 'Lead Novo', dotColor: 'bg-blue-500' },
+  { id: 'atendimento', title: 'Em Atendimento', dotColor: 'bg-amber-500' },
   { id: 'visita', title: 'Visita', dotColor: 'bg-orange-500' },
   { id: 'proposta', title: 'Proposta', dotColor: 'bg-purple-500' },
   { id: 'fechado', title: 'Fechado', dotColor: 'bg-emerald-500' },
+  { id: 'perdido', title: 'Perdidos', dotColor: 'bg-red-500' },
 ];
 
 const originColors = {
@@ -25,28 +27,51 @@ const originColors = {
   'indicacao': 'bg-green-100 text-green-700', 'portal': 'bg-orange-100 text-orange-700',
 };
 
+const STAGE_ORDER = ['novo-lead', 'atendimento', 'visita', 'proposta', 'fechado'];
+
+const canMoveTo = (lead, targetStage) => {
+  if (targetStage === 'perdido') return true;
+  if (targetStage === 'novo-lead') return true;
+  if (targetStage === 'atendimento') return !!lead.whatsapp_contacted;
+  if (targetStage === 'visita') return !!lead.visit_scheduled;
+  if (targetStage === 'proposta') return !!lead.proposal_data;
+  if (targetStage === 'fechado') return !!lead.closing_data;
+  return false;
+};
+
+const fireConfetti = () => {
+  confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 }, colors: ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6'] });
+  setTimeout(() => confetti({ particleCount: 100, spread: 120, origin: { y: 0.5 } }), 300);
+};
+
 const LeadCard = ({ lead, index }) => (
   <Draggable draggableId={lead.id} index={index}>
     {(provided, snapshot) => (
-      <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps} className={`mb-3 ${snapshot.isDragging ? 'opacity-90 scale-[0.98]' : ''}`}>
+      <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps}
+        className={`mb-3 transition-all duration-300 ${snapshot.isDragging ? 'opacity-80 scale-[0.96] rotate-1' : ''}`}>
         <Card className="border border-slate-200 shadow-sm hover:shadow-md transition-all bg-white" data-testid={`lead-card-${lead.id}`}>
           <CardContent className="p-4">
             <p className="text-sm font-semibold text-slate-900 mb-0.5">{lead.name}</p>
-            {lead.property_interest && <p className="text-xs text-blue-600 font-medium mb-2 cursor-pointer hover:underline">{lead.property_interest}</p>}
-            <div className="flex items-center gap-1.5 text-slate-500 mb-3">
-              <Phone className="w-3.5 h-3.5" strokeWidth={1.8} /><span className="text-xs">{lead.phone}</span>
+            {lead.property_interest && <p className="text-xs text-blue-600 font-medium mb-2">{lead.property_interest}</p>}
+            <div className="flex items-center gap-1.5 text-slate-500 mb-2">
+              <Phone className="w-3.5 h-3.5" /><span className="text-xs">{lead.phone}</span>
             </div>
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center text-white text-[10px] font-bold">
-                  {lead.name?.split(' ').map(n => n[0]).join('').slice(0, 2)}
-                </div>
+              <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center text-white text-[10px] font-bold">
+                {lead.name?.split(' ').map(n => n[0]).join('').slice(0, 2)}
               </div>
               <div className="flex items-center gap-1 text-slate-400">
                 <Clock className="w-3 h-3" /><span className="text-[11px]">{lead.created_at ? new Date(lead.created_at).toLocaleDateString('pt-BR') : ''}</span>
               </div>
             </div>
-            <div className="mt-2.5">
+            {/* Gamification indicators */}
+            <div className="flex gap-1 mt-2">
+              {lead.whatsapp_contacted && <div className="w-2 h-2 rounded-full bg-green-500" title="WhatsApp contactado" />}
+              {lead.visit_scheduled && <div className="w-2 h-2 rounded-full bg-orange-500" title="Visita agendada" />}
+              {lead.proposal_data && <div className="w-2 h-2 rounded-full bg-purple-500" title="Proposta enviada" />}
+              {lead.closing_data && <div className="w-2 h-2 rounded-full bg-emerald-500" title="Fechado" />}
+            </div>
+            <div className="mt-2">
               <Badge className={`text-[10px] px-2 py-0.5 font-medium ${originColors[lead.origin] || 'bg-slate-100 text-slate-600'}`}>
                 {(lead.origin || '').charAt(0).toUpperCase() + (lead.origin || '').slice(1)}
               </Badge>
@@ -81,8 +106,30 @@ const Pipeline = ({ user, onLogout }) => {
   const handleDragEnd = async (result) => {
     if (!result.destination) return;
     const { destination, draggableId } = result;
-    setLeads(prev => prev.map(l => l.id === draggableId ? { ...l, status: destination.droppableId } : l));
-    try { await leadsAPI.update(draggableId, { status: destination.droppableId }); } catch (e) { console.error(e); }
+    const lead = leads.find(l => l.id === draggableId);
+    if (!lead) return;
+
+    const targetStage = destination.droppableId;
+
+    // Check gamification rules
+    if (!canMoveTo(lead, targetStage)) {
+      const messages = {
+        'atendimento': 'Contate o cliente via WhatsApp primeiro (na página do Negócio)',
+        'visita': 'Agende uma visita primeiro (na página do Negócio)',
+        'proposta': 'Preencha a proposta primeiro (na página do Negócio)',
+        'fechado': 'Preencha o fechamento primeiro (na página do Negócio)',
+      };
+      toast.error(messages[targetStage] || 'Ação necessária antes de mover');
+      return;
+    }
+
+    setLeads(prev => prev.map(l => l.id === draggableId ? { ...l, status: targetStage } : l));
+
+    try {
+      await leadsAPI.update(draggableId, { status: targetStage });
+      if (targetStage === 'fechado') fireConfetti();
+      toast.success(targetStage === 'perdido' ? 'Lead movido para Perdidos' : 'Lead movido!');
+    } catch (e) { console.error(e); }
   };
 
   const handleCreateClient = async () => {
@@ -92,8 +139,8 @@ const Pipeline = ({ user, onLogout }) => {
       setLeads(prev => [...prev, res.data]);
       setForm({ name: '', phone: '', email: '', cpf_cnpj: '', property_interest: '', origin: 'whatsapp', assigned_broker_id: '', observations: '' });
       setOpen(false);
-      toast.success('Cliente criado e adicionado ao Pipeline!');
-    } catch (e) { toast.error('Erro ao criar cliente'); }
+      toast.success('Cliente criado!');
+    } catch (e) { toast.error('Erro ao criar'); }
   };
 
   return (
@@ -102,7 +149,7 @@ const Pipeline = ({ user, onLogout }) => {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="pipeline-title">Pipeline de Vendas</h1>
-            <p className="text-sm text-slate-500 mt-0.5">Gerencie seus leads arrastando entre as etapas</p>
+            <p className="text-sm text-slate-500 mt-0.5">Arraste leads entre etapas. Etapas bloqueadas requerem ações na página do Negócio.</p>
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -112,15 +159,15 @@ const Pipeline = ({ user, onLogout }) => {
               <DialogHeader><DialogTitle>Novo Cliente</DialogTitle></DialogHeader>
               <div className="space-y-3 pt-2">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1"><Label>Nome Completo *</Label><Input value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder="Nome do cliente" data-testid="client-name" /></div>
+                  <div className="space-y-1"><Label>Nome *</Label><Input value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder="Nome do cliente" data-testid="client-name" /></div>
                   <div className="space-y-1"><Label>Telefone *</Label><Input value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} placeholder="(11) 99999-9999" data-testid="client-phone" /></div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1"><Label>Email</Label><Input value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} placeholder="email@exemplo.com" /></div>
-                  <div className="space-y-1"><Label>CPF/CNPJ</Label><Input value={form.cpf_cnpj} onChange={e => setForm(p => ({ ...p, cpf_cnpj: e.target.value }))} placeholder="000.000.000-00" /></div>
+                  <div className="space-y-1"><Label>Email</Label><Input value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} /></div>
+                  <div className="space-y-1"><Label>CPF/CNPJ</Label><Input value={form.cpf_cnpj} onChange={e => setForm(p => ({ ...p, cpf_cnpj: e.target.value }))} /></div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1"><Label>Imóvel de Interesse</Label><Input value={form.property_interest} onChange={e => setForm(p => ({ ...p, property_interest: e.target.value }))} placeholder="Ex: Edifício Aurora" /></div>
+                  <div className="space-y-1"><Label>Imóvel</Label><Input value={form.property_interest} onChange={e => setForm(p => ({ ...p, property_interest: e.target.value }))} /></div>
                   <div className="space-y-1"><Label>Origem</Label>
                     <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={form.origin} onChange={e => setForm(p => ({ ...p, origin: e.target.value }))}>
                       <option value="whatsapp">WhatsApp</option><option value="site">Site</option><option value="indicacao">Indicação</option><option value="portal">Portal</option>
@@ -128,15 +175,15 @@ const Pipeline = ({ user, onLogout }) => {
                   </div>
                 </div>
                 {brokers.length > 0 && (
-                  <div className="space-y-1"><Label>Corretor Responsável</Label>
+                  <div className="space-y-1"><Label>Corretor</Label>
                     <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={form.assigned_broker_id} onChange={e => setForm(p => ({ ...p, assigned_broker_id: e.target.value }))}>
                       <option value="">Eu mesmo</option>
                       {brokers.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                     </select>
                   </div>
                 )}
-                <div className="space-y-1"><Label>Observações</Label><Textarea value={form.observations} onChange={e => setForm(p => ({ ...p, observations: e.target.value }))} placeholder="Notas sobre o cliente..." rows={2} /></div>
-                <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" onClick={handleCreateClient} data-testid="save-client-btn">Salvar Cliente</Button>
+                <div className="space-y-1"><Label>Observações</Label><Textarea value={form.observations} onChange={e => setForm(p => ({ ...p, observations: e.target.value }))} rows={2} /></div>
+                <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" onClick={handleCreateClient} data-testid="save-client-btn">Salvar</Button>
               </div>
             </DialogContent>
           </Dialog>
@@ -148,7 +195,7 @@ const Pipeline = ({ user, onLogout }) => {
               {STAGES.map(stage => {
                 const stageLeads = leads.filter(l => l.status === stage.id);
                 return (
-                  <div key={stage.id} className="w-72 flex-shrink-0" data-testid={`column-${stage.id}`}>
+                  <div key={stage.id} className="w-64 flex-shrink-0" data-testid={`column-${stage.id}`}>
                     <div className="flex items-center gap-2 mb-3 px-1">
                       <div className={`w-2.5 h-2.5 rounded-full ${stage.dotColor}`} />
                       <span className="text-sm font-semibold text-slate-700">{stage.title}</span>
@@ -156,7 +203,10 @@ const Pipeline = ({ user, onLogout }) => {
                     </div>
                     <Droppable droppableId={stage.id}>
                       {(provided, snapshot) => (
-                        <div ref={provided.innerRef} {...provided.droppableProps} className={`min-h-[200px] rounded-xl p-2 transition-colors ${snapshot.isDraggingOver ? 'bg-blue-50' : 'bg-slate-50/50'}`}>
+                        <div ref={provided.innerRef} {...provided.droppableProps}
+                          className={`min-h-[200px] rounded-xl p-2 transition-colors duration-300 ${
+                            snapshot.isDraggingOver ? (stage.id === 'perdido' ? 'bg-red-50' : stage.id === 'fechado' ? 'bg-emerald-50' : 'bg-blue-50') : 'bg-slate-50/50'
+                          }`}>
                           {stageLeads.map((lead, index) => <LeadCard key={lead.id} lead={lead} index={index} />)}
                           {provided.placeholder}
                         </div>

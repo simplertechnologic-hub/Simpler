@@ -76,6 +76,13 @@ class LeadUpdate(BaseModel):
     next_action: Optional[str] = None
     assigned_broker_id: Optional[str] = None
     observations: Optional[str] = None
+    loss_reason: Optional[str] = None
+    # Gamification unlock fields
+    whatsapp_contacted: Optional[bool] = None
+    visit_scheduled: Optional[bool] = None
+    visit_date: Optional[str] = None
+    proposal_data: Optional[dict] = None
+    closing_data: Optional[dict] = None
 
 class ActivityCreate(BaseModel):
     lead_id: str
@@ -91,6 +98,8 @@ class SaleCreate(BaseModel):
     developer: str
     client_name: str
     broker_name: Optional[str] = None
+    signature_date: Optional[str] = None
+    commission_receive_date: Optional[str] = None
 
 class CoachRequest(BaseModel):
     role: str = "corretor"
@@ -527,6 +536,28 @@ async def reject_user(user_id: str, current_user: dict = Depends(get_current_use
     await db.users.update_one({"id": user_id, "empresa_id": approver["empresa_id"]}, {"$set": {"status": "rejeitado"}})
     return {"status": "rejected"}
 
+@api_router.put("/users/{user_id}/edit")
+async def edit_user(user_id: str, data: dict, current_user: dict = Depends(get_current_user)):
+    editor = await get_full_user(current_user["sub"])
+    target = await get_full_user(user_id)
+    if not editor or not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if editor["empresa_id"] != target["empresa_id"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if editor["role"] == "corretor":
+        raise HTTPException(status_code=403, detail="Corretor não pode editar")
+    if editor["role"] == "gerente" and target["role"] != "corretor":
+        raise HTTPException(status_code=403, detail="Gerente só pode editar corretores")
+    if editor["role"] == "gerente" and target.get("gerente_id") != editor["id"]:
+        raise HTTPException(status_code=403, detail="Não é seu corretor")
+    allowed = ["name", "email", "phone", "status"]
+    update = {k: v for k, v in data.items() if k in allowed and v is not None}
+    if update:
+        await db.users.update_one({"id": user_id}, {"$set": update})
+    updated = await db.users.find_one({"id": user_id}, {"_id": 0, "password": 0})
+    return updated
+
+
 @api_router.get("/users/gerentes")
 async def get_gerentes(current_user: dict = Depends(get_current_user)):
     """Get gerentes for the empresa (used in registration dropdown)"""
@@ -626,6 +657,8 @@ async def create_sale(data: SaleCreate, current_user: dict = Depends(get_current
         "vgv": data.vgv, "commission_rate": data.commission_rate,
         "commission_amount": data.vgv * data.commission_rate / 100,
         "region": data.region, "developer": data.developer,
+        "signature_date": data.signature_date or now.isoformat(),
+        "commission_receive_date": data.commission_receive_date,
         "sale_date": now.isoformat(), "month": now.month, "year": now.year
     }
     await db.sales.insert_one(sale)
@@ -667,21 +700,48 @@ async def get_ranking(month: Optional[int] = None, year: Optional[int] = None, c
     }
 
 @api_router.get("/commissions")
-async def get_commissions(current_user: dict = Depends(get_current_user)):
+async def get_commissions(month: Optional[int] = None, year: Optional[int] = None, current_user: dict = Depends(get_current_user)):
     query = await build_sales_query(current_user)
+    if month and year:
+        query["month"] = month
+        query["year"] = year
     sales = await db.sales.find(query, {"_id": 0}).to_list(1000)
     total_vgv = sum(s.get("vgv", 0) for s in sales)
     total_commission = sum(s.get("commission_amount", 0) for s in sales)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    received = 0
+    pending = 0
+    notifications = []
+    for s in sales:
+        amt = s.get("commission_amount", 0)
+        recv_date = s.get("commission_receive_date")
+        if recv_date and recv_date <= now_iso:
+            received += amt
+            # Check if overdue notification needed
+            notifications.append({"sale_id": s.get("id"), "message": f"Verifique o recebimento da comissão de {s.get('client_name', '')}", "amount": amt})
+        else:
+            pending += amt
+
     regions = {}
     developers = {}
+    monthly = {}
     for s in sales:
         regions[s.get("region", "Outros")] = regions.get(s.get("region", "Outros"), 0) + 1
         developers[s.get("developer", "Outros")] = developers.get(s.get("developer", "Outros"), 0) + 1
+        m_key = f"{s.get('month', 0):02d}/{s.get('year', 0)}"
+        if m_key not in monthly:
+            monthly[m_key] = {"vgv": 0, "comissao": 0}
+        monthly[m_key]["vgv"] += s.get("vgv", 0)
+        monthly[m_key]["comissao"] += s.get("commission_amount", 0)
+
     return {
         "total_vgv": total_vgv, "total_commission": total_commission,
+        "received": received, "pending": pending,
         "top_region": max(regions, key=regions.get) if regions else "N/A",
         "top_developer": max(developers, key=developers.get) if developers else "N/A",
-        "regions": regions, "developers": developers, "sales": sales
+        "regions": regions, "developers": developers, "monthly": monthly,
+        "sales": sales, "notifications": notifications
     }
 
 # ============ STATS ============
@@ -689,12 +749,13 @@ async def get_commissions(current_user: dict = Depends(get_current_user)):
 async def get_stats(current_user: dict = Depends(get_current_user)):
     lq = await build_lead_query(current_user)
     total = await db.leads.count_documents(lq)
-    contato = await db.leads.count_documents({**lq, "status": "contato"})
+    contato = await db.leads.count_documents({**lq, "status": "atendimento"})
     visita = await db.leads.count_documents({**lq, "status": "visita"})
     fechado = await db.leads.count_documents({**lq, "status": "fechado"})
+    perdidos = await db.leads.count_documents({**lq, "status": "perdido"})
     sq = await build_sales_query(current_user)
     total_sales = await db.sales.count_documents(sq)
-    return {"total_leads": total, "em_contato": contato, "visitas": visita, "fechados": fechado, "total_sales": total_sales}
+    return {"total_leads": total, "em_contato": contato, "visitas": visita, "fechados": fechado, "perdidos": perdidos, "total_sales": total_sales}
 
 # ============ IMÓVEIS (CRUD) ============
 @api_router.get("/imoveis")
