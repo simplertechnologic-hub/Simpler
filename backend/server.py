@@ -176,10 +176,6 @@ async def build_sales_query(current_user: dict) -> dict:
         return {"broker_id": current_user["sub"]}
 
 def can_edit_lead(user_doc: dict, lead: dict) -> bool:
-    """Access control for lead editing:
-    - dono/gerente within same empresa: full edit access
-    - corretor: must be owner OR follower of the lead
-    """
     if not user_doc or not lead:
         return False
     if lead.get("empresa_id") != user_doc.get("empresa_id"):
@@ -193,6 +189,20 @@ def can_edit_lead(user_doc: dict, lead: dict) -> bool:
     if uid in (lead.get("followers") or []):
         return True
     return False
+
+async def filter_sales_by_closed_leads(sales: list, empresa_id: str) -> list:
+    """Defensive filter: only return sales whose lead is STILL in 'fechado' status.
+    Safety net for any edge case where a sale wasn't deleted on status transition.
+    """
+    if not sales:
+        return []
+    lead_ids = list({s.get("lead_id") for s in sales if s.get("lead_id")})
+    closed = await db.leads.find(
+        {"id": {"$in": lead_ids}, "status": "fechado", "empresa_id": empresa_id},
+        {"_id": 0, "id": 1}
+    ).to_list(10000)
+    closed_set = {l["id"] for l in closed}
+    return [s for s in sales if s.get("lead_id") in closed_set]
 
 # ============ OBJECT STORAGE ============
 STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
@@ -894,8 +904,12 @@ async def create_activity(data: ActivityCreate, current_user: dict = Depends(get
 # ============ SALES / RANKING / COMMISSIONS ============
 @api_router.get("/sales")
 async def get_sales(current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
     query = await build_sales_query(current_user)
-    return await db.sales.find(query, {"_id": 0}).to_list(1000)
+    sales = await db.sales.find(query, {"_id": 0}).to_list(1000)
+    # Defensive: only return sales whose lead is STILL 'fechado'
+    return await filter_sales_by_closed_leads(sales, empresa_id)
 
 @api_router.post("/sales")
 async def create_sale(data: SaleCreate, current_user: dict = Depends(get_current_user)):
@@ -905,9 +919,21 @@ async def create_sale(data: SaleCreate, current_user: dict = Depends(get_current
     # ALWAYS recalculate commission fresh from current vgv * rate (no accumulation)
     commission_amount = data.vgv * data.commission_rate / 100
 
+    # ★ Attribute sale to the LEAD OWNER at moment of closing (not the creator/closer)
+    lead = await db.leads.find_one({"id": data.lead_id, "empresa_id": empresa_id}, {"_id": 0})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead não encontrado")
+    owner_id = lead.get("owner_id") or lead.get("assigned_broker_id") or current_user["sub"]
+    owner_user = await get_full_user(owner_id) if owner_id else None
+    owner_name = (lead.get("owner_name")
+                  or (owner_user.get("name") if owner_user else None)
+                  or data.broker_name
+                  or current_user.get("name", ""))
+
     # UPSERT by lead_id within same empresa: update if sale exists, else create
     existing = await db.sales.find_one({"lead_id": data.lead_id, "empresa_id": empresa_id}, {"_id": 0})
     if existing:
+        # Preserve original closed_by_user_id / closed_at (snapshot from first closing)
         update_fields = {
             "vgv": data.vgv,
             "commission_rate": data.commission_rate,
@@ -920,13 +946,22 @@ async def create_sale(data: SaleCreate, current_user: dict = Depends(get_current
             "commission_receive_date": data.commission_receive_date,
             "updated_at": now.isoformat(),
         }
+        # If sale existed but missing the new attribution fields, populate them now (migration)
+        if not existing.get("closed_by_user_id"):
+            update_fields["closed_by_user_id"] = owner_id
+            update_fields["closed_at"] = now.isoformat()
+            update_fields["broker_id"] = owner_id
+            update_fields["broker_name"] = owner_name
         await db.sales.update_one({"id": existing["id"]}, {"$set": update_fields})
         await db.leads.update_one({"id": data.lead_id}, {"$set": {"status": "fechado"}})
         return {**existing, **update_fields}
 
     sale = {
-        "id": str(uuid.uuid4()), "lead_id": data.lead_id, "broker_id": current_user["sub"],
-        "broker_name": data.broker_name or current_user.get("name", ""),
+        "id": str(uuid.uuid4()), "lead_id": data.lead_id,
+        "broker_id": owner_id,
+        "broker_name": owner_name,
+        "closed_by_user_id": owner_id,   # owner at closing moment (immutable)
+        "closed_at": now.isoformat(),    # closing timestamp (immutable)
         "empresa_id": empresa_id,
         "client_name": data.client_name, "property_name": data.property_name,
         "vgv": data.vgv, "commission_rate": data.commission_rate,
@@ -947,10 +982,14 @@ async def get_ranking(month: Optional[int] = None, year: Optional[int] = None, c
     m = month or now.month
     y = year or now.year
 
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
     base_query = await build_sales_query(current_user)
     base_query["month"] = m
     base_query["year"] = y
     sales = await db.sales.find(base_query, {"_id": 0}).to_list(1000)
+    # Defensive: only sales of leads still 'fechado'
+    sales = await filter_sales_by_closed_leads(sales, empresa_id)
 
     broker_vgv = {}
     for s in sales:
@@ -976,11 +1015,15 @@ async def get_ranking(month: Optional[int] = None, year: Optional[int] = None, c
 
 @api_router.get("/commissions")
 async def get_commissions(month: Optional[int] = None, year: Optional[int] = None, current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
     query = await build_sales_query(current_user)
     if month and year:
         query["month"] = month
         query["year"] = year
     sales = await db.sales.find(query, {"_id": 0}).to_list(1000)
+    # Defensive: only sales of leads still 'fechado'
+    sales = await filter_sales_by_closed_leads(sales, empresa_id)
     total_vgv = sum(s.get("vgv", 0) for s in sales)
     total_commission = sum(s.get("commission_amount", 0) for s in sales)
 
