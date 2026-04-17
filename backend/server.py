@@ -8,7 +8,7 @@ import uuid
 import requests as sync_requests
 from pathlib import Path
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel, EmailStr
 
 from auth import get_password_hash, verify_password, create_access_token, get_current_user
@@ -780,9 +780,102 @@ async def delete_lead(lead_id: str, current_user: dict = Depends(get_current_use
     return {"status": "deleted"}
 
 # ============ ACTIVITIES ============
+@api_router.get("/activities")
+async def get_activities_feed(limit: int = 20, current_user: dict = Depends(get_current_user)):
+    """Global activity feed scoped by user role (dono: empresa, gerente: team, corretor: own leads)."""
+    lead_query = await build_lead_query(current_user)
+    lead_ids = await db.leads.find(lead_query, {"_id": 0, "id": 1, "name": 1}).to_list(5000)
+    id_to_name = {l["id"]: l.get("name", "") for l in lead_ids}
+    if not id_to_name:
+        return []
+    acts = await db.activities.find(
+        {"lead_id": {"$in": list(id_to_name.keys())}},
+        {"_id": 0}
+    ).sort("created_at", -1).limit(limit).to_list(limit)
+    # Enrich with broker name + lead name
+    broker_ids = list({a.get("broker_id") for a in acts if a.get("broker_id")})
+    brokers = await db.users.find({"id": {"$in": broker_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
+    broker_map = {b["id"]: b["name"] for b in brokers}
+    for a in acts:
+        a["broker_name"] = broker_map.get(a.get("broker_id"), "Sistema")
+        a["lead_name"] = id_to_name.get(a.get("lead_id"), "")
+    return acts
+
 @api_router.get("/activities/{lead_id}")
 async def get_activities(lead_id: str, current_user: dict = Depends(get_current_user)):
     return await db.activities.find({"lead_id": lead_id}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+
+@api_router.get("/dashboard/funnel")
+async def get_funnel(current_user: dict = Depends(get_current_user)):
+    """Sales funnel with counts + conversion % between stages. Role-scoped."""
+    lead_query = await build_lead_query(current_user)
+    leads = await db.leads.find(lead_query, {"_id": 0, "status": 1}).to_list(10000)
+    stages = [
+        ("novo-lead", "Lead Novo"),
+        ("atendimento", "Em Atendimento"),
+        ("visita", "Visita"),
+        ("proposta", "Proposta"),
+        ("fechado", "Fechamento"),
+    ]
+    # Cumulative count: at each stage, count leads that REACHED that stage or later
+    # STAGE_ORDER index per lead status
+    order = {s[0]: i for i, s in enumerate(stages)}
+    reached = [0] * len(stages)
+    for l in leads:
+        st = l.get("status")
+        if st == "perdido":
+            # perdido counts in "novo-lead" as entered but didn't progress
+            reached[0] += 1
+            continue
+        idx = order.get(st)
+        if idx is None:
+            continue
+        for i in range(idx + 1):
+            reached[i] += 1
+    result = []
+    for i, (key, label) in enumerate(stages):
+        count = reached[i]
+        conv = None
+        if i > 0 and reached[i - 1] > 0:
+            conv = round(count / reached[i - 1] * 100, 1)
+        result.append({"stage": key, "label": label, "count": count, "conversion_from_prev": conv})
+    return {"funnel": result, "total_leads": len(leads)}
+
+@api_router.get("/dashboard/weekly")
+async def get_weekly_activity(current_user: dict = Depends(get_current_user)):
+    """Weekly activity metrics (last 7 days): visits, proposals, closings. Role-scoped."""
+    lead_query = await build_lead_query(current_user)
+    lead_ids = [l["id"] for l in await db.leads.find(lead_query, {"_id": 0, "id": 1}).to_list(5000)]
+    if not lead_ids:
+        return {"days": []}
+    now = datetime.now(timezone.utc)
+    start = (now - timedelta(days=6)).replace(hour=0, minute=0, second=0, microsecond=0)
+    acts = await db.activities.find(
+        {"lead_id": {"$in": lead_ids}, "created_at": {"$gte": start.isoformat()}},
+        {"_id": 0, "activity_type": 1, "created_at": 1}
+    ).to_list(10000)
+    # Aggregate by day
+    weekday_labels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
+    day_buckets = {}
+    for i in range(7):
+        d = (start + timedelta(days=i)).date()
+        day_buckets[d] = {"date": d.isoformat(), "day": weekday_labels[d.weekday()], "visits": 0, "proposals": 0, "closings": 0}
+    for a in acts:
+        try:
+            dt = datetime.fromisoformat(a["created_at"].replace("Z", "+00:00"))
+            key = dt.date()
+            if key not in day_buckets:
+                continue
+            t = a.get("activity_type")
+            if t == "visit":
+                day_buckets[key]["visits"] += 1
+            elif t == "proposal":
+                day_buckets[key]["proposals"] += 1
+            elif t == "closing":
+                day_buckets[key]["closings"] += 1
+        except Exception:
+            continue
+    return {"days": list(day_buckets.values())}
 
 @api_router.post("/activities")
 async def create_activity(data: ActivityCreate, current_user: dict = Depends(get_current_user)):

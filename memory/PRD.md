@@ -3,19 +3,20 @@
 ## Implemented
 - ✅ Relatórios Geral + Filtros + Acesso por hierarquia
 - ✅ Responsivo (mobile/tablet/desktop)
-- ✅ Gamificação com etapas bloqueáveis (WhatsApp/Visita/Proposta/Fechamento)
-- ✅ Comissões — Recebido vs Pendente
+- ✅ Gamificação com etapas bloqueáveis + Revalidação ao voltar etapa
+- ✅ Comissões — Recebido vs Pendente + Upsert por lead_id + Derivação por status
 - ✅ Coach IA GPT-4o (Emergent LLM Key)
-- ✅ Pipeline Pipedrive-style + drag-and-drop + etapa Perdidos
-- ✅ Collaborative Pipeline (Owner, Followers, 4-day Stale alert)
-- ✅ Revalidação Obrigatória ao Voltar Etapa (Fev/2026)
-- ✅ Bug Fix — Comissão Recalculada (upsert por lead_id)
-- ✅ Pipeline Colaborativo Completo (Access Control, Change Owner UI, Reactivation log)
-- ✅ **Comissão Derivada de Status (Fev/2026)**:
-  - Ao sair de 'fechado' (qualquer destino incluindo Perdido), a venda (`sales` record) é **deletada** automaticamente
-  - Log automático "💸 Comissão removida devido à mudança de status ([old] → [new])"
-  - Retornar a 'fechado' + nova confirmação recria a venda via upsert (`handleClosing`)
-  - Comissão existe apenas enquanto `status === 'fechado'`
+- ✅ Pipeline Pipedrive-style + drag-and-drop + Perdidos
+- ✅ Collaborative Pipeline (Owner, Followers, Stale alert, Access Control, Change Owner UI, Reactivation log)
+- ✅ **Dashboard Inicial Completo (Fev/2026)**:
+  - Funil de Vendas (pirâmide invertida) com contagem cumulativa + taxas de conversão entre etapas
+  - Endpoint `/api/dashboard/funnel` scoped por role (dono/gerente/corretor)
+  - Atividades da Semana (últimos 7 dias) — real: visitas, propostas, fechamentos
+  - Endpoint `/api/dashboard/weekly` scoped por role
+  - Atividades Recentes em Tempo Real (polling 10s) com badge pulsante
+  - Endpoint `/api/activities` (global feed) scoped por role
+  - Ranking de Corretores com dados reais (substituiu mock)
+  - Badge dinâmico "Visão empresa/equipe/seus leads" conforme role
 
 ## Credentials
 - DONO: adm@gmail.com / adm1234
@@ -30,4 +31,5 @@
 - Exportação PDF dos Relatórios
 - Integração Orulo API
 - Relatório "Leads Reabertos" / Auditoria de alterações
-- Notificações em tempo real para followers
+- Notificações push para followers
+- WebSocket real (hoje é polling 10s — eficiente mas não instantâneo)

@@ -46,6 +46,7 @@ export const leadsAPI = {
 
 export const activitiesAPI = {
   getByLead: (leadId) => api.get(`/activities/${leadId}`),
+  getRecent: (limit = 15) => api.get(`/activities?limit=${limit}`),
   create: (data) => api.post('/activities', data),
 };
 
@@ -111,6 +112,11 @@ export const reportsAPI = {
     const qs = p.toString();
     return api.get(`/reports/dashboard${qs ? '?' + qs : ''}`);
   },
+};
+
+export const dashboardAPI = {
+  funnel: () => api.get('/dashboard/funnel'),
+  weekly: () => api.get('/dashboard/weekly'),
 };
 
 export const usersAPI = {
