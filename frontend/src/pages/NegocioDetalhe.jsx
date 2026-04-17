@@ -131,6 +131,26 @@ const NegocioDetalhe = ({ user, onLogout }) => {
 
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-1" data-testid="negocio-detail-title">Negócio {lead.name}</h1>
 
+        {/* Owner & Follow */}
+        <div className="flex items-center gap-3 mb-3">
+          {lead.owner_name && (
+            <span className="text-xs text-slate-500">Proprietário: <strong className="text-slate-700">{lead.owner_name}</strong></span>
+          )}
+          {lead.followers && (
+            <span className="text-xs text-slate-400">{lead.followers.length} seguindo</span>
+          )}
+          {user && lead.followers && !lead.followers.includes(user.id) && (
+            <Button size="sm" variant="outline" className="h-7 text-[11px] gap-1 border-blue-200 text-blue-600 hover:bg-blue-50" onClick={async () => {
+              try { await leadsAPI.follow(id); reload(); toast.success('Seguindo este lead!'); } catch(e) { toast.error('Erro'); }
+            }} data-testid="follow-btn">Seguir</Button>
+          )}
+          {user && lead.followers && lead.followers.includes(user.id) && lead.owner_id !== user.id && (
+            <Button size="sm" variant="outline" className="h-7 text-[11px] gap-1 border-slate-200 text-slate-500 hover:bg-slate-50" onClick={async () => {
+              try { await leadsAPI.unfollow(id); reload(); toast.info('Deixou de seguir'); } catch(e) { toast.error('Erro'); }
+            }} data-testid="unfollow-btn">Deixar de seguir</Button>
+          )}
+        </div>
+
         {/* Progress Bar */}
         <div className="flex items-center gap-1 mb-4 p-4 bg-white rounded-xl border border-slate-200">
           {STAGES.filter(s => s !== 'perdido').map((stage, idx) => (
@@ -167,6 +187,10 @@ const NegocioDetalhe = ({ user, onLogout }) => {
                 onClick={async () => {
                   if (stage === 'perdido') { setLossOpen(true); return; }
                   if (stage === 'fechado') { setClosingOpen(true); return; }
+                  // Validate stage requirements
+                  if (stage === 'atendimento' && !lead.whatsapp_contacted) { toast.error('Contate via WhatsApp primeiro'); return; }
+                  if (stage === 'visita' && !lead.visit_scheduled) { toast.error('Agende uma visita primeiro'); return; }
+                  if (stage === 'proposta' && !lead.proposal_data) { toast.error('Preencha a proposta primeiro'); return; }
                   const fromLabel = STAGE_LABELS[lead.status];
                   const toLabel = STAGE_LABELS[stage];
                   try {

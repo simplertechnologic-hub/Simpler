@@ -77,6 +77,8 @@ class LeadUpdate(BaseModel):
     assigned_broker_id: Optional[str] = None
     observations: Optional[str] = None
     loss_reason: Optional[str] = None
+    owner_id: Optional[str] = None
+    owner_name: Optional[str] = None
     # Gamification unlock fields
     whatsapp_contacted: Optional[bool] = None
     visit_scheduled: Optional[bool] = None
@@ -599,6 +601,10 @@ async def create_lead(data: LeadCreate, current_user: dict = Depends(get_current
     lead_doc["created_at"] = datetime.now(timezone.utc).isoformat()
     lead_doc["last_contact"] = None
     lead_doc["next_action"] = ""
+    lead_doc["owner_id"] = current_user["sub"]
+    lead_doc["owner_name"] = current_user.get("name", "")
+    lead_doc["followers"] = [current_user["sub"]]
+    lead_doc["last_interaction_at"] = datetime.now(timezone.utc).isoformat()
     if not lead_doc.get("assigned_broker_id"):
         lead_doc["assigned_broker_id"] = current_user["sub"]
     await db.leads.insert_one(lead_doc)
@@ -610,7 +616,48 @@ async def update_lead(lead_id: str, data: LeadUpdate, current_user: dict = Depen
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
     if not update_data:
         raise HTTPException(status_code=400, detail="No data")
+    update_data["last_interaction_at"] = datetime.now(timezone.utc).isoformat()
     await db.leads.update_one({"id": lead_id}, {"$set": update_data})
+    return await db.leads.find_one({"id": lead_id}, {"_id": 0})
+
+@api_router.post("/leads/{lead_id}/follow")
+async def follow_lead(lead_id: str, current_user: dict = Depends(get_current_user)):
+    lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    followers = lead.get("followers", [])
+    uid = current_user["sub"]
+    if uid not in followers:
+        followers.append(uid)
+        await db.leads.update_one({"id": lead_id}, {"$set": {"followers": followers}})
+        await db.activities.insert_one({"id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": uid, "empresa_id": lead.get("empresa_id"), "activity_type": "note", "description": f"{current_user.get('name','')} começou a seguir este lead", "created_at": datetime.now(timezone.utc).isoformat()})
+    return {"followers": followers}
+
+@api_router.post("/leads/{lead_id}/unfollow")
+async def unfollow_lead(lead_id: str, current_user: dict = Depends(get_current_user)):
+    lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead not found")
+    followers = lead.get("followers", [])
+    uid = current_user["sub"]
+    if uid in followers:
+        followers.remove(uid)
+        await db.leads.update_one({"id": lead_id}, {"$set": {"followers": followers}})
+        await db.activities.insert_one({"id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": uid, "empresa_id": lead.get("empresa_id"), "activity_type": "note", "description": f"{current_user.get('name','')} parou de seguir este lead", "created_at": datetime.now(timezone.utc).isoformat()})
+    return {"followers": followers}
+
+@api_router.put("/leads/{lead_id}/change-owner")
+async def change_owner(lead_id: str, data: dict, current_user: dict = Depends(get_current_user)):
+    new_owner_id = data.get("new_owner_id")
+    if not new_owner_id:
+        raise HTTPException(status_code=400, detail="new_owner_id required")
+    new_owner = await get_full_user(new_owner_id)
+    if not new_owner:
+        raise HTTPException(status_code=404, detail="New owner not found")
+    old_lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    old_owner_name = old_lead.get("owner_name", "")
+    await db.leads.update_one({"id": lead_id}, {"$set": {"owner_id": new_owner_id, "owner_name": new_owner["name"], "assigned_broker_id": new_owner_id, "last_interaction_at": datetime.now(timezone.utc).isoformat()}})
+    await db.activities.insert_one({"id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": current_user["sub"], "empresa_id": old_lead.get("empresa_id"), "activity_type": "note", "description": f"Proprietário alterado de {old_owner_name} para {new_owner['name']}", "created_at": datetime.now(timezone.utc).isoformat()})
     return await db.leads.find_one({"id": lead_id}, {"_id": 0})
 
 @api_router.delete("/leads/{lead_id}")
@@ -636,7 +683,7 @@ async def create_activity(data: ActivityCreate, current_user: dict = Depends(get
     }
     await db.activities.insert_one(act)
     act.pop("_id", None)
-    await db.leads.update_one({"id": data.lead_id}, {"$set": {"last_contact": act["created_at"]}})
+    await db.leads.update_one({"id": data.lead_id}, {"$set": {"last_contact": act["created_at"], "last_interaction_at": act["created_at"]}})
     return act
 
 # ============ SALES / RANKING / COMMISSIONS ============

@@ -39,6 +39,9 @@ export const leadsAPI = {
   create: (data) => api.post('/leads', data),
   update: (id, data) => api.put(`/leads/${id}`, data),
   delete: (id) => api.delete(`/leads/${id}`),
+  follow: (id) => api.post(`/leads/${id}/follow`),
+  unfollow: (id) => api.post(`/leads/${id}/unfollow`),
+  changeOwner: (id, newOwnerId) => api.put(`/leads/${id}/change-owner`, { new_owner_id: newOwnerId }),
 };
 
 export const activitiesAPI = {

@@ -34,44 +34,66 @@ const fireConfetti = () => {
   setTimeout(() => confetti({ particleCount: 100, spread: 120, origin: { y: 0.5 } }), 300);
 };
 
-const LeadCard = ({ lead, index }) => (
-  <Draggable draggableId={lead.id} index={index}>
-    {(provided, snapshot) => (
-      <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps}
-        className={`mb-3 transition-all duration-300 ${snapshot.isDragging ? 'opacity-80 scale-[0.96] rotate-1' : ''}`}>
-        <Card className="border border-slate-200 shadow-sm hover:shadow-md transition-all bg-white" data-testid={`lead-card-${lead.id}`}>
-          <CardContent className="p-4">
-            <p className="text-sm font-semibold text-slate-900 mb-0.5">{lead.name}</p>
-            {lead.property_interest && <p className="text-xs text-blue-600 font-medium mb-2">{lead.property_interest}</p>}
-            <div className="flex items-center gap-1.5 text-slate-500 mb-2">
-              <Phone className="w-3.5 h-3.5" /><span className="text-xs">{lead.phone}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center text-white text-[10px] font-bold">
-                {lead.name?.split(' ').map(n => n[0]).join('').slice(0, 2)}
+const isStale = (lead) => {
+  const lastInteraction = lead.last_interaction_at || lead.created_at;
+  if (!lastInteraction) return false;
+  const diff = Date.now() - new Date(lastInteraction).getTime();
+  return diff > 4 * 24 * 60 * 60 * 1000; // 4 days
+};
+
+const stageRequirements = (lead, targetStage) => {
+  if (targetStage === 'novo-lead' || targetStage === 'perdido') return null;
+  if (targetStage === 'atendimento' && !lead.whatsapp_contacted) return 'Contate o cliente via WhatsApp primeiro (página do Negócio)';
+  if (targetStage === 'visita' && !lead.visit_scheduled) return 'Agende uma visita primeiro (página do Negócio)';
+  if (targetStage === 'proposta' && !lead.proposal_data) return 'Preencha a proposta primeiro (página do Negócio)';
+  if (targetStage === 'fechado' && !lead.closing_data) return 'Preencha o fechamento primeiro (página do Negócio)';
+  return null;
+};
+
+const LeadCard = ({ lead, index }) => {
+  const stale = isStale(lead);
+  return (
+    <Draggable draggableId={lead.id} index={index}>
+      {(provided, snapshot) => (
+        <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps}
+          className={`mb-3 transition-all duration-300 ${snapshot.isDragging ? 'opacity-80 scale-[0.96] rotate-1' : ''}`}>
+          <Card className={`border shadow-sm hover:shadow-md transition-all bg-white ${stale ? 'border-red-400 border-2' : 'border-slate-200'}`} data-testid={`lead-card-${lead.id}`}>
+            <CardContent className="p-4">
+              {/* Owner name */}
+              {lead.owner_name && (
+                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{lead.owner_name}</p>
+              )}
+              <p className="text-sm font-semibold text-slate-900 mb-0.5">{lead.name}</p>
+              {lead.property_interest && <p className="text-xs text-blue-600 font-medium mb-2">{lead.property_interest}</p>}
+              <div className="flex items-center gap-1.5 text-slate-500 mb-2">
+                <Phone className="w-3.5 h-3.5" /><span className="text-xs">{lead.phone}</span>
               </div>
-              <div className="flex items-center gap-1 text-slate-400">
-                <Clock className="w-3 h-3" /><span className="text-[11px]">{lead.created_at ? new Date(lead.created_at).toLocaleDateString('pt-BR') : ''}</span>
+              <div className="flex items-center justify-between">
+                <div className="w-6 h-6 rounded-full bg-blue-600 flex items-center justify-center text-white text-[10px] font-bold">
+                  {lead.name?.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                </div>
+                <div className="flex items-center gap-1 text-slate-400">
+                  <Clock className="w-3 h-3" /><span className="text-[11px]">{lead.created_at ? new Date(lead.created_at).toLocaleDateString('pt-BR') : ''}</span>
+                </div>
               </div>
-            </div>
-            {/* Gamification indicators */}
-            <div className="flex gap-1 mt-2">
-              {lead.whatsapp_contacted && <div className="w-2 h-2 rounded-full bg-green-500" title="WhatsApp contactado" />}
-              {lead.visit_scheduled && <div className="w-2 h-2 rounded-full bg-orange-500" title="Visita agendada" />}
-              {lead.proposal_data && <div className="w-2 h-2 rounded-full bg-purple-500" title="Proposta enviada" />}
-              {lead.closing_data && <div className="w-2 h-2 rounded-full bg-emerald-500" title="Fechado" />}
-            </div>
-            <div className="mt-2">
-              <Badge className={`text-[10px] px-2 py-0.5 font-medium ${originColors[lead.origin] || 'bg-slate-100 text-slate-600'}`}>
-                {(lead.origin || '').charAt(0).toUpperCase() + (lead.origin || '').slice(1)}
-              </Badge>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )}
-  </Draggable>
-);
+              <div className="flex gap-1 mt-2">
+                {lead.whatsapp_contacted && <div className="w-2 h-2 rounded-full bg-green-500" title="WhatsApp contactado" />}
+                {lead.visit_scheduled && <div className="w-2 h-2 rounded-full bg-orange-500" title="Visita agendada" />}
+                {lead.proposal_data && <div className="w-2 h-2 rounded-full bg-purple-500" title="Proposta enviada" />}
+                {lead.closing_data && <div className="w-2 h-2 rounded-full bg-emerald-500" title="Fechado" />}
+              </div>
+              <div className="mt-2">
+                <Badge className={`text-[10px] px-2 py-0.5 font-medium ${originColors[lead.origin] || 'bg-slate-100 text-slate-600'}`}>
+                  {(lead.origin || '').charAt(0).toUpperCase() + (lead.origin || '').slice(1)}
+                </Badge>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </Draggable>
+  );
+};
 
 const Pipeline = ({ user, onLogout }) => {
   const [leads, setLeads] = useState([]);
@@ -103,26 +125,22 @@ const Pipeline = ({ user, onLogout }) => {
 
     const targetStage = destination.droppableId;
     const fromStage = lead.status;
-
-    // Same stage, no action
     if (fromStage === targetStage) return;
 
-    // Update locally immediately
+    // Validate stage requirements (free movement but with validation)
+    const error = stageRequirements(lead, targetStage);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+
     setLeads(prev => prev.map(l => l.id === draggableId ? { ...l, status: targetStage } : l));
 
     try {
-      // Update status on backend (no linear validation)
       await leadsAPI.update(draggableId, { status: targetStage });
-
-      // Register status change in activity history
       const fromLabel = STAGE_LABELS_MAP[fromStage] || fromStage;
       const toLabel = STAGE_LABELS_MAP[targetStage] || targetStage;
-      await activitiesAPI.create({
-        lead_id: draggableId,
-        activity_type: 'note',
-        description: `Status alterado de ${fromLabel} para ${toLabel}`
-      });
-
+      await activitiesAPI.create({ lead_id: draggableId, activity_type: 'note', description: `Status alterado de ${fromLabel} para ${toLabel}` });
       if (targetStage === 'fechado') fireConfetti();
       toast.success(targetStage === 'perdido' ? 'Lead movido para Perdidos' : `Lead movido para ${toLabel}!`);
     } catch (e) { console.error(e); }
