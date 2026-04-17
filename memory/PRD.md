@@ -8,16 +8,15 @@
 - ✅ Gamificação com etapas bloqueáveis (WhatsApp, Visita, Proposta, Fechamento)
 - ✅ Comissões com inteligência financeira (Recebido vs Pendente)
 - ✅ Coach IA com OpenAI GPT-4o real (Emergent LLM Key)
-- ✅ Pipeline Pipedrive-style com drag-and-drop
+- ✅ Pipeline Pipedrive-style com drag-and-drop + etapa Perdidos
 - ✅ Collaborative Pipeline (Owner, Followers, 4-day Stale Lead alert)
-- ✅ **Revalidação Obrigatória ao Voltar Etapa** (Fev/2026):
-  - Retrocesso reseta flags de validação; dados preservados para prefill
-  - Timeline: "⚠️ Etapa reaberta"; badge "Pendente validação" nos cards
-- ✅ **Bug Fix — Comissão Recalculada corretamente (Fev/2026)**:
-  - `POST /api/sales` agora é **upsert por lead_id** (update se existe, create se não)
-  - `commission_amount` sempre recalculado: `vgv * commission_rate / 100`
-  - Nunca há soma/acumulação; edição de VGV substitui o valor totalmente
-  - Dedupe executado no banco (1 duplicata removida)
+- ✅ Revalidação Obrigatória ao Voltar Etapa (Fev/2026)
+- ✅ Bug Fix — Comissão Recalculada (upsert por lead_id)
+- ✅ **Pipeline Colaborativo Completo (Fev/2026)**:
+  - Access control: corretor só edita/deleta lead se for owner OU follower; DONO/GERENTE têm bypass (mesma empresa)
+  - `change-owner` restrito a DONO/GERENTE + UI de "Trocar Proprietário" em NegocioDetalhe (dropdown de corretores)
+  - Log automático "🔄 Lead reativado por [usuário] após inatividade" quando interação ocorre após 4+ dias
+  - Todos logs de histórico já implementados: follow/unfollow, troca de proprietário, revalidação, reativação
 
 ## Credentials
 - DONO: adm@gmail.com / adm1234
@@ -32,3 +31,4 @@
 - Exportação PDF dos Relatórios
 - Integração Orulo API para sincronização de imóveis
 - Relatório "Leads Reabertos" (KPI de qualidade de processo)
+- Histórico de alterações do negócio (VGV, taxa, status) — auditoria

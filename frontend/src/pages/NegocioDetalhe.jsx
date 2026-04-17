@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { ArrowLeft, Phone, Mail, Clock, Plus, FileText, Calendar, MessageCircle, PhoneCall, Send, CheckCircle, XCircle, Lock } from 'lucide-react';
-import { leadsAPI, activitiesAPI, salesAPI } from '@/services/api';
+import { leadsAPI, activitiesAPI, salesAPI, usersAPI } from '@/services/api';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 
@@ -31,6 +31,9 @@ const NegocioDetalhe = ({ user, onLogout }) => {
   const [closingOpen, setClosingOpen] = useState(false);
   const [lossOpen, setLossOpen] = useState(false);
   const [lossReason, setLossReason] = useState('');
+  const [ownerOpen, setOwnerOpen] = useState(false);
+  const [newOwnerId, setNewOwnerId] = useState('');
+  const [brokers, setBrokers] = useState([]);
   const [proposal, setProposal] = useState({ date: '', payment_date: '', entry_value: '', type: 'financiado' });
   const [closing, setClosing] = useState({ property_name: '', signature_date: '', vgv: '', commission_rate: '', commission_receive_date: '', region: 'Zona Sul', developer: '' });
 
@@ -50,6 +53,26 @@ const NegocioDetalhe = ({ user, onLogout }) => {
   };
 
   useEffect(() => { reload(); }, [id]);
+
+  // Load brokers (only for dono/gerente, for owner change dropdown)
+  useEffect(() => {
+    if (user?.role === 'dono' || user?.role === 'gerente') {
+      usersAPI.getAll().then(r => setBrokers(r.data.filter(u => u.status === 'ativo'))).catch(() => {});
+    }
+  }, [user]);
+
+  const handleChangeOwner = async () => {
+    if (!newOwnerId) { toast.error('Selecione um corretor'); return; }
+    try {
+      await leadsAPI.changeOwner(id, newOwnerId);
+      setOwnerOpen(false);
+      setNewOwnerId('');
+      toast.success('Proprietário alterado!');
+      reload();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || 'Erro ao trocar proprietário');
+    }
+  };
 
   const addActivity = async () => {
     if (!newNote.trim()) return;
@@ -157,9 +180,34 @@ const NegocioDetalhe = ({ user, onLogout }) => {
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-1" data-testid="negocio-detail-title">Negócio {lead.name}</h1>
 
         {/* Owner & Follow */}
-        <div className="flex items-center gap-3 mb-3">
+        <div className="flex items-center gap-3 mb-3 flex-wrap">
           {lead.owner_name && (
             <span className="text-xs text-slate-500">Proprietário: <strong className="text-slate-700">{lead.owner_name}</strong></span>
+          )}
+          {(user?.role === 'dono' || user?.role === 'gerente') && (
+            <Dialog open={ownerOpen} onOpenChange={setOwnerOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" variant="outline" className="h-6 text-[10px] px-2 border-slate-200 text-slate-600 hover:bg-slate-50" data-testid="change-owner-btn">Trocar</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Trocar Proprietário</DialogTitle></DialogHeader>
+                <div className="space-y-3 pt-2">
+                  <Label>Novo proprietário</Label>
+                  <select
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm"
+                    value={newOwnerId}
+                    onChange={e => setNewOwnerId(e.target.value)}
+                    data-testid="new-owner-select"
+                  >
+                    <option value="">Selecione...</option>
+                    {brokers.filter(b => b.id !== lead.owner_id).map(b => (
+                      <option key={b.id} value={b.id}>{b.name} ({b.role})</option>
+                    ))}
+                  </select>
+                  <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" onClick={handleChangeOwner} data-testid="confirm-change-owner">Confirmar</Button>
+                </div>
+              </DialogContent>
+            </Dialog>
           )}
           {lead.followers && (
             <span className="text-xs text-slate-400">{lead.followers.length} seguindo</span>

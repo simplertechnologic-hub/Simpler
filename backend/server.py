@@ -175,6 +175,25 @@ async def build_sales_query(current_user: dict) -> dict:
     else:
         return {"broker_id": current_user["sub"]}
 
+def can_edit_lead(user_doc: dict, lead: dict) -> bool:
+    """Access control for lead editing:
+    - dono/gerente within same empresa: full edit access
+    - corretor: must be owner OR follower of the lead
+    """
+    if not user_doc or not lead:
+        return False
+    if lead.get("empresa_id") != user_doc.get("empresa_id"):
+        return False
+    role = user_doc.get("role")
+    if role in ("dono", "gerente"):
+        return True
+    uid = user_doc.get("id")
+    if lead.get("owner_id") == uid or lead.get("assigned_broker_id") == uid:
+        return True
+    if uid in (lead.get("followers") or []):
+        return True
+    return False
+
 # ============ OBJECT STORAGE ============
 STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
 EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY")
@@ -619,43 +638,68 @@ async def update_lead(lead_id: str, data: LeadUpdate, current_user: dict = Depen
     if not update_data:
         raise HTTPException(status_code=400, detail="No data")
 
+    user_doc = await get_full_user(current_user["sub"])
+    current_lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not current_lead:
+        raise HTTPException(status_code=404, detail="Lead não encontrado")
+    if not can_edit_lead(user_doc, current_lead):
+        raise HTTPException(status_code=403, detail="Sem permissão. Somente proprietário ou seguidores podem editar este lead.")
+
+    # Detect reactivation (lead was stale for 4+ days)
+    now_dt = datetime.now(timezone.utc)
+    last_interaction_iso = current_lead.get("last_interaction_at") or current_lead.get("created_at")
+    was_stale = False
+    if last_interaction_iso:
+        try:
+            last_dt = datetime.fromisoformat(last_interaction_iso.replace("Z", "+00:00"))
+            was_stale = (now_dt - last_dt).total_seconds() > 4 * 24 * 3600
+        except Exception:
+            was_stale = False
+
     # Detect backward stage movement → reset validation flags for revalidation
     STAGE_ORDER = ['novo-lead', 'atendimento', 'visita', 'proposta', 'fechado']
     if 'status' in update_data:
-        current = await db.leads.find_one({"id": lead_id}, {"_id": 0})
-        if current:
-            old_status = current.get('status', 'novo-lead')
-            new_status = update_data['status']
-            if old_status in STAGE_ORDER and new_status in STAGE_ORDER and old_status != new_status:
-                old_idx = STAGE_ORDER.index(old_status)
-                new_idx = STAGE_ORDER.index(new_status)
-                if new_idx < old_idx:
-                    # Reset validation flags for stages at/after new_idx (respect user-supplied values)
-                    reset_fields = {}
-                    if new_idx <= 1 and 'whatsapp_contacted' not in update_data:
-                        reset_fields['whatsapp_contacted'] = False
-                    if new_idx <= 2 and 'visit_scheduled' not in update_data:
-                        reset_fields['visit_scheduled'] = False
-                    if new_idx <= 3 and 'proposal_validated' not in update_data:
-                        reset_fields['proposal_validated'] = False
-                    if new_idx <= 4 and 'closing_validated' not in update_data:
-                        reset_fields['closing_validated'] = False
-                    update_data.update(reset_fields)
+        old_status = current_lead.get('status', 'novo-lead')
+        new_status = update_data['status']
+        if old_status in STAGE_ORDER and new_status in STAGE_ORDER and old_status != new_status:
+            old_idx = STAGE_ORDER.index(old_status)
+            new_idx = STAGE_ORDER.index(new_status)
+            if new_idx < old_idx:
+                # Reset validation flags for stages at/after new_idx (respect user-supplied values)
+                reset_fields = {}
+                if new_idx <= 1 and 'whatsapp_contacted' not in update_data:
+                    reset_fields['whatsapp_contacted'] = False
+                if new_idx <= 2 and 'visit_scheduled' not in update_data:
+                    reset_fields['visit_scheduled'] = False
+                if new_idx <= 3 and 'proposal_validated' not in update_data:
+                    reset_fields['proposal_validated'] = False
+                if new_idx <= 4 and 'closing_validated' not in update_data:
+                    reset_fields['closing_validated'] = False
+                update_data.update(reset_fields)
 
-                    # Log revalidation activity
-                    stage_labels = {'novo-lead': 'Lead Novo', 'atendimento': 'Em Atendimento', 'visita': 'Visita', 'proposta': 'Proposta', 'fechado': 'Fechado'}
-                    user_doc = await get_full_user(current_user["sub"])
-                    now_iso = datetime.now(timezone.utc).isoformat()
-                    await db.activities.insert_one({
-                        "id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": current_user["sub"],
-                        "empresa_id": user_doc.get("empresa_id") if user_doc else None,
-                        "activity_type": "note",
-                        "description": f"⚠️ Etapa reaberta: {stage_labels.get(new_status, new_status)}. Revalidação necessária por {current_user.get('name', 'usuário')}.",
-                        "created_at": now_iso
-                    })
+                # Log revalidation activity
+                stage_labels = {'novo-lead': 'Lead Novo', 'atendimento': 'Em Atendimento', 'visita': 'Visita', 'proposta': 'Proposta', 'fechado': 'Fechado'}
+                await db.activities.insert_one({
+                    "id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": current_user["sub"],
+                    "empresa_id": user_doc.get("empresa_id") if user_doc else None,
+                    "activity_type": "note",
+                    "description": f"⚠️ Etapa reaberta: {stage_labels.get(new_status, new_status)}. Revalidação necessária por {current_user.get('name', 'usuário')}.",
+                    "created_at": now_dt.isoformat()
+                })
 
-    update_data["last_interaction_at"] = datetime.now(timezone.utc).isoformat()
+    update_data["last_interaction_at"] = now_dt.isoformat()
     await db.leads.update_one({"id": lead_id}, {"$set": update_data})
+
+    # Log reactivation AFTER updating (so next read shows fresh data)
+    if was_stale:
+        await db.activities.insert_one({
+            "id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": current_user["sub"],
+            "empresa_id": user_doc.get("empresa_id") if user_doc else None,
+            "activity_type": "note",
+            "description": f"🔄 Lead reativado por {current_user.get('name', 'usuário')} após inatividade.",
+            "created_at": now_dt.isoformat()
+        })
+
     return await db.leads.find_one({"id": lead_id}, {"_id": 0})
 
 @api_router.post("/leads/{lead_id}/follow")
@@ -689,20 +733,34 @@ async def change_owner(lead_id: str, data: dict, current_user: dict = Depends(ge
     new_owner_id = data.get("new_owner_id")
     if not new_owner_id:
         raise HTTPException(status_code=400, detail="new_owner_id required")
+    user_doc = await get_full_user(current_user["sub"])
+    # Only dono/gerente can change owner
+    if not user_doc or user_doc.get("role") not in ("dono", "gerente"):
+        raise HTTPException(status_code=403, detail="Apenas Dono ou Gerente podem trocar o proprietário do lead.")
     new_owner = await get_full_user(new_owner_id)
     if not new_owner:
         raise HTTPException(status_code=404, detail="New owner not found")
+    if new_owner.get("empresa_id") != user_doc.get("empresa_id"):
+        raise HTTPException(status_code=403, detail="Novo proprietário deve pertencer à mesma empresa.")
     old_lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not old_lead:
+        raise HTTPException(status_code=404, detail="Lead não encontrado")
+    if old_lead.get("empresa_id") != user_doc.get("empresa_id"):
+        raise HTTPException(status_code=403, detail="Lead de outra empresa")
     old_owner_name = old_lead.get("owner_name", "")
     await db.leads.update_one({"id": lead_id}, {"$set": {"owner_id": new_owner_id, "owner_name": new_owner["name"], "assigned_broker_id": new_owner_id, "last_interaction_at": datetime.now(timezone.utc).isoformat()}})
-    await db.activities.insert_one({"id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": current_user["sub"], "empresa_id": old_lead.get("empresa_id"), "activity_type": "note", "description": f"Proprietário alterado de {old_owner_name} para {new_owner['name']}", "created_at": datetime.now(timezone.utc).isoformat()})
+    await db.activities.insert_one({"id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": current_user["sub"], "empresa_id": old_lead.get("empresa_id"), "activity_type": "note", "description": f"Proprietário alterado de {old_owner_name} para {new_owner['name']} por {current_user.get('name', 'usuário')}", "created_at": datetime.now(timezone.utc).isoformat()})
     return await db.leads.find_one({"id": lead_id}, {"_id": 0})
 
 @api_router.delete("/leads/{lead_id}")
 async def delete_lead(lead_id: str, current_user: dict = Depends(get_current_user)):
-    r = await db.leads.delete_one({"id": lead_id})
-    if r.deleted_count == 0:
+    user_doc = await get_full_user(current_user["sub"])
+    lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
+    if not can_edit_lead(user_doc, lead):
+        raise HTTPException(status_code=403, detail="Sem permissão para excluir este lead.")
+    await db.leads.delete_one({"id": lead_id})
     return {"status": "deleted"}
 
 # ============ ACTIVITIES ============
