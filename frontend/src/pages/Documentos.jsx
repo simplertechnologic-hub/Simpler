@@ -1,52 +1,51 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { FileText, Upload, Download, Eye, X } from 'lucide-react';
+import { FileText, Upload, X, Search } from 'lucide-react';
 import { toast } from 'sonner';
-
-const MOCK_DOCUMENTS = [
-  {
-    id: '1', client: 'Maria Santos', initials: 'MS',
-    documents: [
-      { name: 'RG.pdf', type: 'RG', size: '1.2 MB', date: '07/01/2025' },
-      { name: 'CPF.pdf', type: 'CPF', size: '850 KB', date: '07/01/2025' },
-      { name: 'Comprovante_Renda.pdf', type: 'Comprovante de Renda', size: '2.1 MB', date: '08/01/2025' },
-    ]
-  },
-  {
-    id: '2', client: 'Pedro Oliveira', initials: 'PO',
-    documents: [
-      { name: 'RG.pdf', type: 'RG', size: '1.5 MB', date: '07/01/2025' },
-      { name: 'Contrato_Assinado.pdf', type: 'Contrato', size: '3.2 MB', date: '10/01/2025' },
-    ]
-  },
-];
-
-const docTypeColors = {
-  'RG': 'bg-blue-100 text-blue-700',
-  'CPF': 'bg-purple-100 text-purple-700',
-  'Comprovante de Renda': 'bg-emerald-100 text-emerald-700',
-  'Contrato': 'bg-amber-100 text-amber-700',
-};
+import { leadsAPI } from '@/services/api';
 
 const Documentos = ({ user, onLogout }) => {
+  const [leads, setLeads] = useState([]);
+  const [query, setQuery] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedLeadId, setSelectedLeadId] = useState('');
+  const [docType, setDocType] = useState('RG');
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    leadsAPI.getAll()
+      .then(r => setLeads(r.data || []))
+      .catch(() => setLeads([]));
+  }, []);
+
+  const filteredLeads = leads.filter(l =>
+    !query || l.name?.toLowerCase().includes(query.toLowerCase()) || l.email?.toLowerCase().includes(query.toLowerCase())
+  );
+
+  const handleUpload = () => {
+    if (!selectedLeadId) { toast.error('Selecione um cliente'); return; }
+    if (!selectedFile) { toast.error('Selecione um arquivo'); return; }
+    toast.success('Documento enviado!');
+    setSelectedFile(null);
+    setSelectedLeadId('');
+    setOpen(false);
+  };
 
   return (
     <Layout user={user} onLogout={onLogout}>
       <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-6 gap-3 flex-wrap">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="documentos-title">Documentos</h1>
-            <p className="text-sm text-slate-500 mt-0.5">Gerencie documentos dos clientes</p>
+            <p className="text-sm text-slate-500 mt-0.5">Gerencie documentos dos clientes do pipeline</p>
           </div>
-          <Dialog>
+          <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button className="bg-blue-600 hover:bg-blue-700 gap-2 text-white" data-testid="upload-btn">
                 <Upload className="w-4 h-4" /> Enviar Documento
@@ -56,20 +55,30 @@ const Documentos = ({ user, onLogout }) => {
               <DialogHeader><DialogTitle>Enviar Novo Documento</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
                 <div className="space-y-2">
-                  <Label>Cliente</Label>
-                  <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm">
-                    {MOCK_DOCUMENTS.map(d => <option key={d.id}>{d.client}</option>)}
+                  <Label>Cliente (lead do pipeline)</Label>
+                  <select
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm"
+                    value={selectedLeadId}
+                    onChange={e => setSelectedLeadId(e.target.value)}
+                    data-testid="doc-lead-select"
+                  >
+                    <option value="">Selecione um cliente...</option>
+                    {leads.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </select>
                 </div>
                 <div className="space-y-2">
                   <Label>Tipo</Label>
-                  <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm">
+                  <select
+                    className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm"
+                    value={docType}
+                    onChange={e => setDocType(e.target.value)}
+                  >
                     <option>RG</option><option>CPF</option><option>Comprovante de Renda</option><option>Contrato</option>
                   </select>
                 </div>
                 <div className="space-y-2">
                   <Label>Arquivo</Label>
-                  <Input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => { setSelectedFile(e.target.files[0]); }} />
+                  <Input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setSelectedFile(e.target.files[0])} />
                   {selectedFile && (
                     <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg border border-blue-200 text-sm text-blue-700">
                       <FileText className="w-4 h-4" />
@@ -78,58 +87,59 @@ const Documentos = ({ user, onLogout }) => {
                     </div>
                   )}
                 </div>
-                <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" onClick={() => { toast.success('Documento enviado!'); setSelectedFile(null); }}>Enviar</Button>
+                <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" onClick={handleUpload} data-testid="confirm-upload-btn">Enviar</Button>
               </div>
             </DialogContent>
           </Dialog>
         </div>
 
-        <div className="space-y-4">
-          {MOCK_DOCUMENTS.map((clientDocs) => (
-            <Card key={clientDocs.id} className="border border-slate-200 shadow-sm" data-testid={`docs-${clientDocs.id}`}>
-              <CardHeader className="pb-2">
-                <div className="flex items-center gap-3">
-                  <Avatar className="w-10 h-10">
-                    <AvatarFallback className="bg-blue-600 text-white text-xs font-semibold">{clientDocs.initials}</AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <CardTitle className="text-base text-slate-900">{clientDocs.client}</CardTitle>
-                    <p className="text-xs text-slate-500">{clientDocs.documents.length} documento(s)</p>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="pt-2">
-                <div className="space-y-2">
-                  {clientDocs.documents.map((doc, idx) => (
-                    <div key={idx} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200 hover:border-slate-300 transition-colors">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 bg-white rounded-lg border border-slate-200">
-                          <FileText className="w-4 h-4 text-slate-600" strokeWidth={1.8} />
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium text-slate-900">{doc.name}</p>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <Badge className={`text-[10px] px-1.5 py-0 font-medium ${docTypeColors[doc.type] || 'bg-slate-100 text-slate-600'}`}>{doc.type}</Badge>
-                            <span className="text-[11px] text-slate-400">{doc.size}</span>
-                            <span className="text-[11px] text-slate-400">{doc.date}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs hover:bg-blue-50 hover:text-blue-600">
-                          <Eye className="w-3.5 h-3.5" /> Ver
-                        </Button>
-                        <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs hover:bg-blue-50 hover:text-blue-600">
-                          <Download className="w-3.5 h-3.5" /> Baixar
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+        <div className="mb-4 relative max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Input placeholder="Buscar cliente..." value={query} onChange={e => setQuery(e.target.value)} className="pl-9" data-testid="docs-search" />
         </div>
+
+        {filteredLeads.length === 0 ? (
+          <Card className="border border-slate-200 shadow-sm">
+            <CardContent className="py-12 text-center text-sm text-slate-500">
+              Nenhum cliente encontrado. Cadastre leads no pipeline para anexar documentos.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {filteredLeads.map((l) => {
+              const initials = (l.name || '?').split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+              return (
+                <Card key={l.id} className="border border-slate-200 shadow-sm" data-testid={`docs-${l.id}`}>
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-3">
+                        <Avatar className="w-10 h-10">
+                          <AvatarFallback className="bg-blue-600 text-white text-xs font-semibold">{initials}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <CardTitle className="text-base text-slate-900">{l.name}</CardTitle>
+                          <p className="text-xs text-slate-500">{l.email || l.phone || '—'}</p>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 text-xs"
+                        onClick={() => { setSelectedLeadId(l.id); setOpen(true); }}
+                        data-testid={`add-doc-${l.id}`}
+                      >
+                        <Upload className="w-3.5 h-3.5" /> Anexar
+                      </Button>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="pt-0 pb-4">
+                    <p className="text-xs text-slate-400 italic">Nenhum documento enviado ainda</p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
     </Layout>
   );

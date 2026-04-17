@@ -23,8 +23,19 @@ const STAGES = [
 ];
 
 const originColors = {
+  'campanha': 'bg-blue-100 text-blue-700',
+  'carteira': 'bg-emerald-100 text-emerald-700',
   'whatsapp': 'bg-blue-100 text-blue-700', 'site': 'bg-purple-100 text-purple-700',
   'indicacao': 'bg-green-100 text-green-700', 'portal': 'bg-orange-100 text-orange-700',
+};
+
+const ORIGIN_LABELS = {
+  'campanha': 'Campanha de Anúncio',
+  'carteira': 'Carteira Corretor',
+  'whatsapp': 'WhatsApp',
+  'site': 'Site',
+  'indicacao': 'Indicação',
+  'portal': 'Portal',
 };
 
 const STAGE_ORDER = ['novo-lead', 'atendimento', 'visita', 'proposta', 'fechado'];
@@ -109,7 +120,7 @@ const LeadCard = ({ lead, index }) => {
               </div>
               <div className="mt-2 flex items-center gap-2 flex-wrap">
                 <Badge className={`text-[10px] px-2 py-0.5 font-medium ${originColors[lead.origin] || 'bg-slate-100 text-slate-600'}`}>
-                  {(lead.origin || '').charAt(0).toUpperCase() + (lead.origin || '').slice(1)}
+                  {ORIGIN_LABELS[lead.origin] || ((lead.origin || '').charAt(0).toUpperCase() + (lead.origin || '').slice(1))}
                 </Badge>
                 {revalidate && (
                   <Badge className="text-[10px] px-2 py-0.5 font-medium bg-amber-100 text-amber-800 border border-amber-300" data-testid={`pending-validation-${lead.id}`}>
@@ -131,7 +142,7 @@ const Pipeline = ({ user, onLogout }) => {
   const [brokers, setBrokers] = useState([]);
   const [form, setForm] = useState({
     name: '', phone: '', email: '', cpf_cnpj: '', property_interest: '',
-    origin: 'whatsapp', assigned_broker_id: '', observations: '',
+    origin: 'campanha', assigned_broker_id: '', observations: '',
   });
 
   useEffect(() => {
@@ -181,7 +192,7 @@ const Pipeline = ({ user, onLogout }) => {
     try {
       const res = await leadsAPI.create({ ...form, status: 'novo-lead', priority: 'medium' });
       setLeads(prev => [...prev, res.data]);
-      setForm({ name: '', phone: '', email: '', cpf_cnpj: '', property_interest: '', origin: 'whatsapp', assigned_broker_id: '', observations: '' });
+      setForm({ name: '', phone: '', email: '', cpf_cnpj: '', property_interest: '', origin: 'campanha', assigned_broker_id: '', observations: '' });
       setOpen(false);
       toast.success('Cliente criado!');
     } catch (e) { toast.error('Erro ao criar'); }
@@ -214,7 +225,8 @@ const Pipeline = ({ user, onLogout }) => {
                   <div className="space-y-1"><Label>Imóvel</Label><Input value={form.property_interest} onChange={e => setForm(p => ({ ...p, property_interest: e.target.value }))} /></div>
                   <div className="space-y-1"><Label>Origem</Label>
                     <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={form.origin} onChange={e => setForm(p => ({ ...p, origin: e.target.value }))}>
-                      <option value="whatsapp">WhatsApp</option><option value="site">Site</option><option value="indicacao">Indicação</option><option value="portal">Portal</option>
+                      <option value="campanha">Campanha de Anúncio</option>
+                      <option value="carteira">Carteira Corretor</option>
                     </select>
                   </div>
                 </div>

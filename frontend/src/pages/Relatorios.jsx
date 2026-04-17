@@ -97,7 +97,7 @@ const Relatorios = ({ user, onLogout }) => {
         </div>
 
         {/* KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-6">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 lg:gap-4 mb-6">
           <Card className="border border-slate-200 shadow-sm" data-testid="kpi-taxa">
             <CardContent className="p-4 lg:p-5">
               <div className="p-2 lg:p-2.5 rounded-xl bg-blue-50 w-fit mb-2 lg:mb-3">
@@ -125,13 +125,22 @@ const Relatorios = ({ user, onLogout }) => {
               <p className="text-xs lg:text-sm text-slate-500 mt-0.5">Visitas Realizadas</p>
             </CardContent>
           </Card>
-          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-tempo">
+          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-tempo-fechamento">
             <CardContent className="p-4 lg:p-5">
               <div className="p-2 lg:p-2.5 rounded-xl bg-purple-50 w-fit mb-2 lg:mb-3">
                 <Clock className="w-4 h-4 lg:w-5 lg:h-5 text-purple-600" strokeWidth={1.8} />
               </div>
-              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : `${kpis.tempo_medio || 0}`}</div>
-              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">Tempo Médio (dias)</p>
+              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : (kpis.tempo_medio_fechamento ?? '—')}</div>
+              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">T.M. Fechamento (dias)</p>
+            </CardContent>
+          </Card>
+          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-tempo-visita">
+            <CardContent className="p-4 lg:p-5">
+              <div className="p-2 lg:p-2.5 rounded-xl bg-orange-50 w-fit mb-2 lg:mb-3">
+                <Clock className="w-4 h-4 lg:w-5 lg:h-5 text-orange-600" strokeWidth={1.8} />
+              </div>
+              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : (kpis.tempo_medio_visita ?? '—')}</div>
+              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">T.M. Visita (dias)</p>
             </CardContent>
           </Card>
         </div>
@@ -212,7 +221,8 @@ const Relatorios = ({ user, onLogout }) => {
                         <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Visitas</th>
                         <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Fechamentos</th>
                         <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Taxa</th>
-                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Tempo Médio</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">T.M. Fech.</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">T.M. Visita</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -223,7 +233,8 @@ const Relatorios = ({ user, onLogout }) => {
                           <td className="py-3.5 px-4 text-sm text-center text-slate-700">{row.visitas}</td>
                           <td className="py-3.5 px-4 text-sm text-center font-semibold text-emerald-600">{row.fechamentos}</td>
                           <td className="py-3.5 px-4 text-sm text-center font-bold text-slate-900">{row.taxa_conversao}%</td>
-                          <td className="py-3.5 px-4 text-sm text-center text-slate-600">{row.tempo_medio}</td>
+                          <td className="py-3.5 px-4 text-sm text-center text-slate-600">{row.tempo_medio_fechamento ?? '—'}</td>
+                          <td className="py-3.5 px-4 text-sm text-center text-slate-600">{row.tempo_medio_visita ?? '—'}</td>
                         </tr>
                       ))}
                     </tbody>

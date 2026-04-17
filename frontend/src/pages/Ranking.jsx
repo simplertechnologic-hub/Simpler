@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Trophy, ChevronLeft, ChevronRight, Calendar, DollarSign, Users, Award, RotateCcw } from 'lucide-react';
 import { rankingAPI } from '@/services/api';
+import { formatBRL } from '@/lib/format';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -148,7 +149,7 @@ const Ranking = ({ user, onLogout }) => {
                 <Award className="w-5 h-5 text-emerald-600" strokeWidth={1.8} />
               </div>
               <div className="text-2xl font-bold text-slate-900 tracking-tight">
-                {loading ? '...' : `R$ ${(data?.total_vgv || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                {loading ? '...' : formatBRL(data?.total_vgv || 0)}
               </div>
               <p className="text-sm text-slate-500 mt-0.5">VGV total do mês</p>
             </CardContent>
@@ -252,7 +253,7 @@ const Ranking = ({ user, onLogout }) => {
                         </td>
                         <td className="py-4 px-4 text-right">
                           <p className="text-sm font-bold text-slate-900">
-                            R$ {Number(row.vgv).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            {formatBRL(Number(row.vgv))}
                           </p>
                         </td>
                       </tr>
@@ -285,7 +286,7 @@ const Ranking = ({ user, onLogout }) => {
                           </div>
                           <div className="text-right">
                             <p className="text-base font-bold text-slate-900">
-                              R$ {Number(broker.total_vgv).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              {formatBRL(Number(broker.total_vgv))}
                             </p>
                             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">VGV Total</p>
                           </div>

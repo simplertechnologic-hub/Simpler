@@ -1,13 +1,42 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Search, Bell, Menu } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
+import { notificationsAPI } from '@/services/api';
 
 const Header = ({ user, onMenuClick }) => {
+  const [open, setOpen] = useState(false);
+  const [notifs, setNotifs] = useState([]);
+  const [count, setCount] = useState(0);
+  const ref = useRef(null);
+  const navigate = useNavigate();
+
+  const load = async () => {
+    try {
+      const r = await notificationsAPI.get();
+      setNotifs(r.data.notifications || []);
+      setCount(r.data.count || 0);
+    } catch (e) { /* silent */ }
+  };
+
+  useEffect(() => {
+    load();
+    const iv = setInterval(load, 60000); // refresh every 60s
+    return () => clearInterval(iv);
+  }, []);
+
+  useEffect(() => {
+    const onClick = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    if (open) document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [open]);
+
+  const urgencyDot = (u) => u === 'high' ? 'bg-red-500' : u === 'medium' ? 'bg-amber-500' : 'bg-blue-500';
+
   return (
     <header className="h-14 lg:h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 lg:px-8 flex-shrink-0" data-testid="header">
       <div className="flex items-center gap-3 flex-1 min-w-0">
-        {/* Mobile hamburger */}
         <button
           onClick={onMenuClick}
           className="lg:hidden p-2 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
@@ -16,13 +45,11 @@ const Header = ({ user, onMenuClick }) => {
           <Menu className="w-5 h-5" strokeWidth={1.8} />
         </button>
 
-        {/* Mobile logo */}
         <div className="lg:hidden flex items-center gap-2">
           <div className="w-7 h-7 bg-blue-600 rounded-lg flex items-center justify-center text-white text-[10px] font-bold">IM</div>
           <span className="text-sm font-semibold text-slate-900">ImobCRM</span>
         </div>
 
-        {/* Search - hidden on mobile */}
         <div className="relative w-full max-w-md hidden md:block">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <Input
@@ -34,10 +61,48 @@ const Header = ({ user, onMenuClick }) => {
       </div>
 
       <div className="flex items-center gap-2 lg:gap-4">
-        <button className="relative p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors" data-testid="notifications-bell">
-          <Bell className="w-5 h-5" strokeWidth={1.8} />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full" />
-        </button>
+        <div className="relative" ref={ref}>
+          <button
+            onClick={() => setOpen(v => !v)}
+            className="relative p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+            data-testid="notifications-bell"
+            aria-label="Notificações"
+          >
+            <Bell className="w-5 h-5" strokeWidth={1.8} />
+            {count > 0 && (
+              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center" data-testid="notification-count">
+                {count > 99 ? '99+' : count}
+              </span>
+            )}
+          </button>
+          {open && (
+            <div className="absolute right-0 mt-2 w-80 max-h-96 bg-white border border-slate-200 rounded-xl shadow-lg z-50 overflow-hidden" data-testid="notifications-dropdown">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                <span className="text-sm font-semibold text-slate-900">Notificações</span>
+                <span className="text-[10px] text-slate-400">{count} pendente(s)</span>
+              </div>
+              <div className="max-h-80 overflow-y-auto">
+                {notifs.length === 0 && (
+                  <p className="px-4 py-8 text-xs text-slate-400 text-center">Nenhuma notificação — tudo em dia!</p>
+                )}
+                {notifs.map((n) => (
+                  <button
+                    key={n.id}
+                    onClick={() => { setOpen(false); navigate(`/negocio/${n.lead_id}`); }}
+                    className="w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-slate-50 border-b border-slate-100 last:border-0 transition-colors"
+                    data-testid={`notification-${n.lead_id}`}
+                  >
+                    <span className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${urgencyDot(n.urgency)}`} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-900 truncate">{n.lead_name}</p>
+                      <p className="text-xs text-slate-500">{n.message}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center gap-2 lg:gap-3 pl-2 lg:pl-4 border-l border-slate-200">
           <div className="text-right hidden sm:block">

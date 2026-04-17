@@ -41,7 +41,7 @@ const Equipe = ({ user, onLogout }) => {
   const isGerente = user?.role === 'gerente';
 
   const openEdit = (u) => {
-    setEditUser({ id: u.id, name: u.name || '', email: u.email || '', phone: u.phone || '', role: u.role });
+    setEditUser({ id: u.id, name: u.name || '', email: u.email || '', phone: u.phone || '', role: u.role, gerente_id: u.gerente_id || '' });
     setEditOpen(true);
   };
 
@@ -56,9 +56,11 @@ const Equipe = ({ user, onLogout }) => {
     }
     try {
       const payload = { name: editUser.name, email: editUser.email, phone: editUser.phone };
-      // Only include role if dono is editing (backend rejects otherwise)
       if (isDono && (editUser.role === 'gerente' || editUser.role === 'corretor')) {
         payload.role = editUser.role;
+        if (editUser.role === 'corretor') {
+          payload.gerente_id = editUser.gerente_id || null;
+        }
       }
       await usersAPI.edit(editUser.id, payload);
       toast.success('Usuário atualizado!');
@@ -352,6 +354,22 @@ const Equipe = ({ user, onLogout }) => {
                     >
                       <option value="gerente">Gerente</option>
                       <option value="corretor">Corretor</option>
+                    </select>
+                  </div>
+                )}
+                {isDono && editUser.role === 'corretor' && (
+                  <div className="space-y-2">
+                    <Label>Gerente responsável</Label>
+                    <select
+                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm"
+                      value={editUser.gerente_id || ''}
+                      onChange={e => setEditUser(p => ({ ...p, gerente_id: e.target.value }))}
+                      data-testid="edit-user-gerente"
+                    >
+                      <option value="">Sem gerente</option>
+                      {gerentes.map(g => (
+                        <option key={g.id} value={g.id}>{g.name}</option>
+                      ))}
                     </select>
                   </div>
                 )}

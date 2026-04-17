@@ -119,6 +119,10 @@ export const dashboardAPI = {
   weekly: () => api.get('/dashboard/weekly'),
 };
 
+export const notificationsAPI = {
+  get: () => api.get('/notifications'),
+};
+
 export const usersAPI = {
   getAll: () => api.get('/users'),
   create: (data) => api.post('/users/create', data),

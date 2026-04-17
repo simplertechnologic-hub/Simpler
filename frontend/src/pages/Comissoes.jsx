@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { DollarSign, TrendingUp, CheckCircle, Clock, ChevronLeft, ChevronRight, Calendar, Bell } from 'lucide-react';
 import { commissionsAPI } from '@/services/api';
+import { formatBRL } from '@/lib/format';
 
 const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
@@ -58,7 +59,7 @@ const Comissoes = ({ user, onLogout }) => {
           <div className="mb-4 p-3 bg-amber-50 rounded-xl border border-amber-200" data-testid="commission-notifications">
             <div className="flex items-center gap-2 mb-2"><Bell className="w-4 h-4 text-amber-600" /><span className="text-sm font-semibold text-amber-800">Verificar recebimentos</span></div>
             {notifications.slice(0, 3).map((n, i) => (
-              <p key={i} className="text-xs text-amber-700 ml-6">{n.message} - R$ {n.amount?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+              <p key={i} className="text-xs text-amber-700 ml-6">{n.message} - {formatBRL(n.amount || 0)}</p>
             ))}
           </div>
         )}
@@ -68,28 +69,28 @@ const Comissoes = ({ user, onLogout }) => {
           <Card className="border border-slate-200 shadow-sm">
             <CardContent className="p-5">
               <div className="p-2.5 rounded-xl bg-blue-50 w-fit mb-3"><DollarSign className="w-5 h-5 text-blue-600" /></div>
-              <div className="text-2xl font-bold text-slate-900">R$ {totalVgv.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+              <div className="text-2xl font-bold text-slate-900">{formatBRL(totalVgv)}</div>
               <p className="text-sm text-slate-500 mt-0.5">VGV Total</p>
             </CardContent>
           </Card>
           <Card className="border border-slate-200 shadow-sm">
             <CardContent className="p-5">
               <div className="p-2.5 rounded-xl bg-emerald-50 w-fit mb-3"><TrendingUp className="w-5 h-5 text-emerald-600" /></div>
-              <div className="text-2xl font-bold text-slate-900">R$ {totalComm.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+              <div className="text-2xl font-bold text-slate-900">{formatBRL(totalComm)}</div>
               <p className="text-sm text-slate-500 mt-0.5">Comissão Total</p>
             </CardContent>
           </Card>
           <Card className="border border-slate-200 shadow-sm border-l-4 border-l-emerald-500">
             <CardContent className="p-5">
               <div className="p-2.5 rounded-xl bg-emerald-50 w-fit mb-3"><CheckCircle className="w-5 h-5 text-emerald-600" /></div>
-              <div className="text-2xl font-bold text-emerald-600">R$ {received.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+              <div className="text-2xl font-bold text-emerald-600">{formatBRL(received)}</div>
               <p className="text-sm text-slate-500 mt-0.5">Já Recebido</p>
             </CardContent>
           </Card>
           <Card className="border border-slate-200 shadow-sm border-l-4 border-l-amber-500">
             <CardContent className="p-5">
               <div className="p-2.5 rounded-xl bg-amber-50 w-fit mb-3"><Clock className="w-5 h-5 text-amber-600" /></div>
-              <div className="text-2xl font-bold text-amber-600">R$ {pending.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</div>
+              <div className="text-2xl font-bold text-amber-600">{formatBRL(pending)}</div>
               <p className="text-sm text-slate-500 mt-0.5">A Receber</p>
             </CardContent>
           </Card>
@@ -105,7 +106,7 @@ const Comissoes = ({ user, onLogout }) => {
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
-                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} formatter={v => [`R$ ${v.toLocaleString('pt-BR')}`, '']} />
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} formatter={v => [formatBRL(v), '']} />
                   <Bar dataKey="vgv" fill="#3B82F6" name="VGV" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="comissao" fill="#10B981" name="Comissão" radius={[6, 6, 0, 0]} />
                 </BarChart>
@@ -138,8 +139,8 @@ const Comissoes = ({ user, onLogout }) => {
                       <tr key={s.id || i} className="border-b border-slate-100 hover:bg-slate-50">
                         <td className="py-3 px-3 text-sm text-slate-900">{s.client_name}</td>
                         <td className="py-3 px-3 text-sm text-blue-600 font-medium">{s.property_name}</td>
-                        <td className="py-3 px-3 text-sm text-right font-semibold">R$ {(s.vgv || 0).toLocaleString('pt-BR')}</td>
-                        <td className="py-3 px-3 text-sm text-right font-semibold text-emerald-600">R$ {(s.commission_amount || 0).toLocaleString('pt-BR')}</td>
+                        <td className="py-3 px-3 text-sm text-right font-semibold">{formatBRL(s.vgv || 0)}</td>
+                        <td className="py-3 px-3 text-sm text-right font-semibold text-emerald-600">{formatBRL(s.commission_amount || 0)}</td>
                         <td className="py-3 px-3 text-center">
                           <Badge className={isReceived ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}>
                             {isReceived ? 'Recebido' : 'A receber'}

@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { Users, PhoneCall, Eye, CheckCircle, Clock, TrendingUp, Filter, MessageCircle, Calendar, Send, UserPlus, RefreshCw, FileText } from 'lucide-react';
 import { statsAPI, leadsAPI, activitiesAPI, dashboardAPI, rankingAPI } from '@/services/api';
+import { formatBRL } from '@/lib/format';
 
 const actIcons = {
   call: PhoneCall,
@@ -33,36 +34,46 @@ const StatCard = ({ title, value, icon: Icon, trend, iconBg, iconColor }) => (
   </Card>
 );
 
-// Inverted-pyramid funnel with conversion rates
+// Trapezoidal SVG-style funnel — CSS only, no library
 const SalesFunnel = ({ funnel }) => {
   if (!funnel || funnel.length === 0) return <div className="text-center py-8 text-slate-400 text-sm">Sem dados ainda</div>;
   const max = Math.max(...funnel.map(f => f.count), 1);
   const colors = ['#3B82F6', '#F59E0B', '#F97316', '#8B5CF6', '#10B981'];
+  const totalLeads = funnel[0]?.count || 1;
   return (
-    <div className="space-y-2" data-testid="sales-funnel">
+    <div className="space-y-0.5" data-testid="sales-funnel">
       {funnel.map((f, i) => {
-        const widthPct = Math.max((f.count / max) * 100, 12);
-        const leftOffset = (100 - widthPct) / 2;
+        // Top/bottom width ratios for trapezoid
+        const topRatio = f.count / max;
+        const nextCount = funnel[i + 1]?.count ?? Math.max(f.count * 0.5, 1);
+        const bottomRatio = Math.min(nextCount / max, topRatio);
+        const topW = Math.max(topRatio * 100, 25);
+        const bottomW = Math.max(bottomRatio * 100, 20);
+        const topInset = (100 - topW) / 2;
+        const bottomInset = (100 - bottomW) / 2;
+        const pctOverall = totalLeads > 0 ? ((f.count / totalLeads) * 100).toFixed(1) : 0;
         return (
-          <div key={f.stage} className="relative">
-            <div className="flex items-center justify-between mb-1 px-1">
-              <span className="text-xs font-semibold text-slate-700">{f.label}</span>
-              <div className="flex items-center gap-2">
-                {f.conversion_from_prev !== null && (
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${f.conversion_from_prev >= 50 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                    {f.conversion_from_prev}%
-                  </span>
-                )}
-                <span className="text-sm font-bold text-slate-900">{f.count}</span>
+          <div key={f.stage} className="relative flex items-center gap-3">
+            <div className="flex-1 relative h-12">
+              <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="w-full h-full">
+                <polygon
+                  points={`${topInset},0 ${100 - topInset},0 ${100 - bottomInset},40 ${bottomInset},40`}
+                  fill={colors[i]}
+                  style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.1))' }}
+                />
+              </svg>
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="text-center text-white">
+                  <div className="text-[11px] font-semibold leading-tight">{f.label}</div>
+                  <div className="text-sm font-bold leading-tight">{f.count.toLocaleString('pt-BR')}</div>
+                </div>
               </div>
             </div>
-            <div className="h-9 relative rounded-md overflow-hidden" style={{ marginLeft: `${leftOffset}%`, width: `${widthPct}%` }}>
-              <div
-                className="h-full rounded-md flex items-center justify-center text-white text-xs font-medium transition-all duration-500 shadow-sm"
-                style={{ backgroundColor: colors[i], width: '100%' }}
-              >
-                {f.count > 0 && <span>{f.count}</span>}
-              </div>
+            <div className="w-16 text-right">
+              <div className="text-sm font-bold text-slate-900">{pctOverall}%</div>
+              {f.conversion_from_prev !== null && (
+                <div className="text-[10px] text-slate-500">conv. {f.conversion_from_prev}%</div>
+              )}
             </div>
           </div>
         );
@@ -226,7 +237,7 @@ const Dashboard = ({ user, onLogout }) => {
                     <div className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0" style={{ backgroundColor: rankColors[i] || '#64748B' }}>{i + 1}</div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-slate-900 truncate">{broker.broker_name}</p>
-                      <p className="text-xs text-slate-500">{broker.sales_count} vendas · R$ {(broker.total_vgv || 0).toLocaleString('pt-BR')}</p>
+                      <p className="text-xs text-slate-500">{broker.sales_count} vendas · {formatBRL(broker.total_vgv || 0)}</p>
                     </div>
                   </div>
                 ))}

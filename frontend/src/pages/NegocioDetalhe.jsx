@@ -11,6 +11,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { ArrowLeft, Phone, Mail, Clock, Plus, FileText, Calendar, MessageCircle, PhoneCall, Send, CheckCircle, XCircle, Lock } from 'lucide-react';
 import { leadsAPI, activitiesAPI, salesAPI, usersAPI } from '@/services/api';
+import { formatBRL } from '@/lib/format';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 
@@ -34,6 +35,8 @@ const NegocioDetalhe = ({ user, onLogout }) => {
   const [ownerOpen, setOwnerOpen] = useState(false);
   const [newOwnerId, setNewOwnerId] = useState('');
   const [brokers, setBrokers] = useState([]);
+  const [visitDateOpen, setVisitDateOpen] = useState(false);
+  const [visitDateInput, setVisitDateInput] = useState('');
   const [proposal, setProposal] = useState({ date: '', payment_date: '', entry_value: '', type: 'financiado' });
   const [closing, setClosing] = useState({ property_name: '', signature_date: '', vgv: '', commission_rate: '', commission_receive_date: '', region: 'Zona Sul', developer: '' });
 
@@ -97,16 +100,32 @@ const NegocioDetalhe = ({ user, onLogout }) => {
     } catch (e) { toast.error('Erro'); }
   };
 
-  // GAMIFICATION: Schedule visit
-  const handleScheduleVisit = async () => {
+  // GAMIFICATION: Schedule visit (with date picker)
+  const handleScheduleVisit = async (chosenDate) => {
     try {
-      const updates = { visit_scheduled: true, visit_date: new Date().toISOString() };
+      const dt = chosenDate || new Date().toISOString();
+      const updates = { visit_scheduled: true, visit_date: dt };
       if (STAGES.indexOf(lead.status) < STAGES.indexOf('visita')) updates.status = 'visita';
       await leadsAPI.update(id, updates);
-      await activitiesAPI.create({ lead_id: id, activity_type: 'visit', description: 'Visita agendada (validação da etapa Visita)' });
+      await activitiesAPI.create({ lead_id: id, activity_type: 'visit', description: `Visita agendada para ${new Date(dt).toLocaleDateString('pt-BR')}` });
       toast.success('Visita agendada! Etapa "Visita" validada!');
+      setVisitDateOpen(false);
+      setVisitDateInput('');
       reload();
     } catch (e) { toast.error('Erro'); }
+  };
+
+  // WhatsApp: auto-open wa.me with +55 prefix
+  const handleWhatsAppClick = async () => {
+    const digits = (lead.phone || '').replace(/\D/g, '');
+    if (!digits) { toast.error('Número de telefone inválido'); return; }
+    const withCountry = digits.startsWith('55') ? digits : `55${digits}`;
+    window.open(`https://wa.me/${withCountry}`, '_blank', 'noopener');
+    try {
+      await leadsAPI.update(id, { whatsapp_contacted: true, ...(lead.status === 'novo-lead' ? { status: 'atendimento' } : {}) });
+      await activitiesAPI.create({ lead_id: id, activity_type: 'whatsapp', description: 'Contato via WhatsApp realizado (validação da etapa Em Atendimento)' });
+      reload();
+    } catch (e) { /* silent */ }
   };
 
   // GAMIFICATION: Submit proposal
@@ -134,7 +153,7 @@ const NegocioDetalhe = ({ user, onLogout }) => {
         developer: closing.developer, client_name: lead.name, broker_name: user?.name,
         signature_date: closing.signature_date, commission_receive_date: closing.commission_receive_date,
       });
-      await activitiesAPI.create({ lead_id: id, activity_type: 'closing', description: `Venda fechada! VGV: R$ ${parseFloat(closing.vgv).toLocaleString('pt-BR')} — etapa validada` });
+      await activitiesAPI.create({ lead_id: id, activity_type: 'closing', description: `Venda fechada! VGV: ${formatBRL(parseFloat(closing.vgv))} — etapa validada` });
       setClosingOpen(false);
       toast.success('Venda fechada com sucesso!');
       confetti({ particleCount: 200, spread: 100, origin: { y: 0.6 }, colors: ['#3B82F6', '#10B981', '#F59E0B'] });
@@ -224,17 +243,54 @@ const NegocioDetalhe = ({ user, onLogout }) => {
           )}
         </div>
 
-        {/* Progress Bar */}
+        {/* Progress Bar — CLICKABLE */}
         <div className="flex items-center gap-1 mb-4 p-4 bg-white rounded-xl border border-slate-200">
-          {STAGES.filter(s => s !== 'perdido').map((stage, idx) => (
-            <div key={stage} className="flex-1 flex flex-col items-center gap-1.5">
-              <div className={`w-full h-2.5 rounded-full transition-all duration-500 ${idx <= currentIdx ? STAGE_COLORS[stage] : 'bg-slate-200'}`} />
-              <span className={`text-[10px] font-medium ${idx <= currentIdx ? 'text-slate-900' : 'text-slate-400'}`}>{STAGE_LABELS[stage]}</span>
-            </div>
-          ))}
+          {STAGES.map((stage, idx) => {
+            const isCurrent = stage === lead.status;
+            const isDone = STAGES.indexOf(lead.status) >= idx && lead.status !== 'perdido';
+            const isStale4 = (() => {
+              const iso = lead.last_interaction_at || lead.created_at;
+              if (!iso) return false;
+              return (Date.now() - new Date(iso).getTime()) > 4 * 86400000;
+            })();
+            const barColor = stage === 'perdido'
+              ? (lead.status === 'perdido' ? STAGE_COLORS.perdido : 'bg-slate-200')
+              : (isDone ? (isStale4 ? 'bg-red-500' : STAGE_COLORS[stage]) : 'bg-slate-200');
+            const handleClick = async () => {
+              if (isCurrent) return;
+              if (stage === 'perdido') { setLossOpen(true); return; }
+              if (stage === 'fechado') { setClosingOpen(true); return; }
+              const fromIdx = STAGES.indexOf(lead.status);
+              const toIdx = STAGES.indexOf(stage);
+              if (toIdx > fromIdx) {
+                if (toIdx >= STAGES.indexOf('atendimento') && !lead.whatsapp_contacted) { toast.error('Contate via WhatsApp primeiro'); return; }
+                if (toIdx >= STAGES.indexOf('visita') && !lead.visit_scheduled) { toast.error('Agende uma visita primeiro'); return; }
+                if (toIdx >= STAGES.indexOf('proposta') && !proposalOk) { toast.error('Preencha/confirme a proposta primeiro'); return; }
+              }
+              try {
+                await leadsAPI.update(id, { status: stage });
+                await activitiesAPI.create({ lead_id: id, activity_type: 'note', description: `Status alterado de ${STAGE_LABELS[lead.status]} para ${STAGE_LABELS[stage]}` });
+                toast.success(`Movido para ${STAGE_LABELS[stage]}!`);
+                reload();
+              } catch (e) { toast.error('Erro ao mover'); }
+            };
+            return (
+              <button
+                key={stage}
+                onClick={handleClick}
+                disabled={isCurrent}
+                className={`flex-1 flex flex-col items-center gap-1.5 ${isCurrent ? 'cursor-default' : 'cursor-pointer hover:opacity-80'} transition-opacity`}
+                data-testid={`stage-click-${stage}`}
+                title={isCurrent ? 'Etapa atual' : `Clique para mover para ${STAGE_LABELS[stage]}`}
+              >
+                <div className={`w-full h-2.5 rounded-full transition-all duration-500 ${barColor} ${isCurrent ? 'ring-2 ring-offset-1 ring-slate-400' : ''}`} />
+                <span className={`text-[10px] font-medium ${isCurrent ? 'text-slate-900' : isDone ? 'text-slate-700' : 'text-slate-400'}`}>{STAGE_LABELS[stage]}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-3 mb-4">
+        <div className="flex items-center gap-3 mb-6">
           <div className="p-2.5 bg-blue-50 rounded-xl border border-blue-200 flex items-center gap-2">
             <Clock className="w-4 h-4 text-blue-600" />
             <span className="text-sm text-blue-800 font-medium">Relacionamento: {daysSince} dia(s)</span>
@@ -247,136 +303,78 @@ const NegocioDetalhe = ({ user, onLogout }) => {
           )}
         </div>
 
-        {/* STAGE CHANGE + ACTION BUTTONS */}
-        <div className="flex flex-wrap gap-2 mb-6">
-          {/* Free stage selector */}
-          <div className="flex items-center gap-2 p-2 bg-white rounded-xl border border-slate-200">
-            <span className="text-xs font-medium text-slate-500 pl-1">Mover para:</span>
-            {STAGES.filter(s => s !== lead.status).map(stage => (
-              <Button
-                key={stage}
-                size="sm"
-                variant="outline"
-                className={`h-8 text-xs gap-1 ${
-                  stage === 'fechado' ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50' :
-                  stage === 'perdido' ? 'border-red-300 text-red-700 hover:bg-red-50' :
-                  'border-slate-200 text-slate-700 hover:bg-slate-50'
-                }`}
-                onClick={async () => {
-                  if (stage === 'perdido') { setLossOpen(true); return; }
-                  if (stage === 'fechado') { setClosingOpen(true); return; }
-                  // Validate stage requirements ONLY for forward moves (STAGES order)
-                  const fromIdx = STAGES.indexOf(lead.status);
-                  const toIdx = STAGES.indexOf(stage);
-                  if (toIdx > fromIdx) {
-                    if (toIdx >= STAGES.indexOf('atendimento') && !lead.whatsapp_contacted) { toast.error('Contate via WhatsApp primeiro'); return; }
-                    if (toIdx >= STAGES.indexOf('visita') && !lead.visit_scheduled) { toast.error('Agende uma visita primeiro'); return; }
-                    if (toIdx >= STAGES.indexOf('proposta') && !proposalOk) { toast.error('Preencha/confirme a proposta primeiro'); return; }
-                  }
-                  const fromLabel = STAGE_LABELS[lead.status];
-                  const toLabel = STAGE_LABELS[stage];
-                  try {
-                    await leadsAPI.update(id, { status: stage });
-                    await activitiesAPI.create({ lead_id: id, activity_type: 'note', description: `Status alterado de ${fromLabel} para ${toLabel}` });
-                    toast.success(`Movido para ${toLabel}!`);
-                    reload();
-                  } catch (e) { toast.error('Erro ao mover'); }
-                }}
-                data-testid={`move-to-${stage}`}
-              >
-                <div className={`w-2 h-2 rounded-full ${STAGE_COLORS[stage]}`} />
-                {STAGE_LABELS[stage]}
-              </Button>
-            ))}
-          </div>
-        </div>
-
-        {/* Quick action buttons (shortcuts, non-blocking) */}
-        <div className="flex flex-wrap gap-2 mb-6">
-          {!lead.whatsapp_contacted && (
-            <Button onClick={handleWhatsAppContact} className="bg-green-600 hover:bg-green-700 text-white gap-2" data-testid="whatsapp-action">
-              <MessageCircle className="w-4 h-4" /> Contatar via WhatsApp
-            </Button>
-          )}
-          {!lead.visit_scheduled && (
-            <Button onClick={handleScheduleVisit} className="bg-orange-600 hover:bg-orange-700 text-white gap-2" data-testid="visit-action">
-              <Calendar className="w-4 h-4" /> Agendar Visita
-            </Button>
-          )}
-          {!proposalOk && (
-            <Dialog open={proposalOpen} onOpenChange={setProposalOpen}>
-              <DialogTrigger asChild>
-                <Button className="bg-purple-600 hover:bg-purple-700 text-white gap-2" data-testid="proposal-action">
-                  <Send className="w-4 h-4" /> {lead.proposal_data ? 'Confirmar Proposta' : 'Enviar Proposta'}
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader><DialogTitle>Proposta</DialogTitle></DialogHeader>
-                <div className="space-y-3 pt-2">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label>Data da Proposta *</Label><Input type="date" value={proposal.date} onChange={e => setProposal(p => ({ ...p, date: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label>Pagamento do Ato</Label><Input type="date" value={proposal.payment_date} onChange={e => setProposal(p => ({ ...p, payment_date: e.target.value }))} /></div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label>Valor Entrada (R$) *</Label><Input type="number" value={proposal.entry_value} onChange={e => setProposal(p => ({ ...p, entry_value: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label>Tipo *</Label>
-                      <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={proposal.type} onChange={e => setProposal(p => ({ ...p, type: e.target.value }))}>
-                        <option value="a_vista">À vista</option><option value="financiado">Financiado</option>
-                      </select>
-                    </div>
-                  </div>
-                  <Button className="w-full bg-purple-600 hover:bg-purple-700 text-white" onClick={handleProposal}>Registrar Proposta</Button>
+        {/* Dialogs (hidden triggers — opened via progress bar or Ações box) */}
+        {!proposalOk && (
+          <Dialog open={proposalOpen} onOpenChange={setProposalOpen}>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Proposta</DialogTitle></DialogHeader>
+              <div className="space-y-3 pt-2">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label>Data da Proposta *</Label><Input type="date" value={proposal.date} onChange={e => setProposal(p => ({ ...p, date: e.target.value }))} /></div>
+                  <div className="space-y-1"><Label>Pagamento do Ato</Label><Input type="date" value={proposal.payment_date} onChange={e => setProposal(p => ({ ...p, payment_date: e.target.value }))} /></div>
                 </div>
-              </DialogContent>
-            </Dialog>
-          )}
-          {!closingOk && (
-            <Dialog open={closingOpen} onOpenChange={setClosingOpen}>
-              <DialogTrigger asChild>
-                <Button className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2" data-testid="closing-action">
-                  <CheckCircle className="w-4 h-4" /> {lead.closing_data ? 'Confirmar Fechamento' : 'Fechamento'}
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader><DialogTitle>Fechamento de Venda</DialogTitle></DialogHeader>
-                <div className="space-y-3 pt-2">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label>Empreendimento *</Label><Input value={closing.property_name} onChange={e => setClosing(p => ({ ...p, property_name: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label>Data Assinatura</Label><Input type="date" value={closing.signature_date} onChange={e => setClosing(p => ({ ...p, signature_date: e.target.value }))} /></div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label>VGV (R$) *</Label><Input type="number" value={closing.vgv} onChange={e => setClosing(p => ({ ...p, vgv: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label>Taxa Comissão (%) *</Label><Input type="number" step="0.1" value={closing.commission_rate} onChange={e => setClosing(p => ({ ...p, commission_rate: e.target.value }))} /></div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label>Receber Comissão em</Label><Input type="date" value={closing.commission_receive_date} onChange={e => setClosing(p => ({ ...p, commission_receive_date: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label>Incorporadora</Label><Input value={closing.developer} onChange={e => setClosing(p => ({ ...p, developer: e.target.value }))} /></div>
-                  </div>
-                  <div className="space-y-1"><Label>Região</Label>
-                    <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={closing.region} onChange={e => setClosing(p => ({ ...p, region: e.target.value }))}>
-                      <option>Zona Sul</option><option>Zona Oeste</option><option>Zona Norte</option><option>Centro</option>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label>Valor Entrada (R$) *</Label><Input type="number" value={proposal.entry_value} onChange={e => setProposal(p => ({ ...p, entry_value: e.target.value }))} /></div>
+                  <div className="space-y-1"><Label>Tipo *</Label>
+                    <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={proposal.type} onChange={e => setProposal(p => ({ ...p, type: e.target.value }))}>
+                      <option value="a_vista">À vista</option><option value="financiado">Financiado</option>
                     </select>
                   </div>
-                  <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleClosing}>Fechar Venda</Button>
                 </div>
-              </DialogContent>
-            </Dialog>
-          )}
-          {lead.status !== 'fechado' && lead.status !== 'perdido' && (
-            <Dialog open={lossOpen} onOpenChange={setLossOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline" className="gap-2 text-red-600 border-red-200 hover:bg-red-50" data-testid="loss-action"><XCircle className="w-4 h-4" /> Marcar como Perdido</Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader><DialogTitle>Motivo da Perda</DialogTitle></DialogHeader>
-                <div className="space-y-3 pt-2">
-                  <Textarea placeholder="Descreva o motivo (opcional)..." value={lossReason} onChange={e => setLossReason(e.target.value)} rows={3} />
-                  <Button className="w-full bg-red-600 hover:bg-red-700 text-white" onClick={handleLost}>Confirmar Perda</Button>
+                <Button className="w-full bg-purple-600 hover:bg-purple-700 text-white" onClick={handleProposal}>Registrar Proposta</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
+        {!closingOk && (
+          <Dialog open={closingOpen} onOpenChange={setClosingOpen}>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Fechamento de Venda</DialogTitle></DialogHeader>
+              <div className="space-y-3 pt-2">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label>Empreendimento *</Label><Input value={closing.property_name} onChange={e => setClosing(p => ({ ...p, property_name: e.target.value }))} /></div>
+                  <div className="space-y-1"><Label>Data Assinatura</Label><Input type="date" value={closing.signature_date} onChange={e => setClosing(p => ({ ...p, signature_date: e.target.value }))} /></div>
                 </div>
-              </DialogContent>
-            </Dialog>
-          )}
-        </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label>VGV (R$) *</Label><Input type="number" value={closing.vgv} onChange={e => setClosing(p => ({ ...p, vgv: e.target.value }))} /></div>
+                  <div className="space-y-1"><Label>Taxa Comissão (%) *</Label><Input type="number" step="0.1" value={closing.commission_rate} onChange={e => setClosing(p => ({ ...p, commission_rate: e.target.value }))} /></div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label>Receber Comissão em</Label><Input type="date" value={closing.commission_receive_date} onChange={e => setClosing(p => ({ ...p, commission_receive_date: e.target.value }))} /></div>
+                  <div className="space-y-1"><Label>Incorporadora</Label><Input value={closing.developer} onChange={e => setClosing(p => ({ ...p, developer: e.target.value }))} /></div>
+                </div>
+                <div className="space-y-1"><Label>Região</Label>
+                  <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={closing.region} onChange={e => setClosing(p => ({ ...p, region: e.target.value }))}>
+                    <option>Zona Sul</option><option>Zona Oeste</option><option>Zona Norte</option><option>Centro</option>
+                  </select>
+                </div>
+                <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleClosing}>Fechar Venda</Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
+        <Dialog open={lossOpen} onOpenChange={setLossOpen}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Motivo da Perda</DialogTitle></DialogHeader>
+            <div className="space-y-3 pt-2">
+              <Textarea placeholder="Descreva o motivo (opcional)..." value={lossReason} onChange={e => setLossReason(e.target.value)} rows={3} />
+              <Button className="w-full bg-red-600 hover:bg-red-700 text-white" onClick={handleLost}>Confirmar Perda</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+        <Dialog open={visitDateOpen} onOpenChange={setVisitDateOpen}>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Agendar Visita</DialogTitle></DialogHeader>
+            <div className="space-y-3 pt-2">
+              <Label>Data da visita *</Label>
+              <Input type="datetime-local" value={visitDateInput} onChange={e => setVisitDateInput(e.target.value)} data-testid="visit-date-input" />
+              <Button className="w-full bg-orange-600 hover:bg-orange-700 text-white" onClick={() => {
+                if (!visitDateInput) { toast.error('Selecione uma data'); return; }
+                handleScheduleVisit(new Date(visitDateInput).toISOString());
+              }}>Confirmar</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {/* 3-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -423,11 +421,30 @@ const NegocioDetalhe = ({ user, onLogout }) => {
             <Card className="border border-slate-200 shadow-sm">
               <CardHeader className="pb-2"><CardTitle className="text-sm font-semibold text-slate-900">Ações</CardTitle></CardHeader>
               <CardContent>
+                {/* Quick-action shortcuts */}
+                <div className="flex flex-wrap gap-2 mb-3">
+                  <Button onClick={handleWhatsAppClick} size="sm" className="bg-green-600 hover:bg-green-700 text-white gap-1.5 h-8 text-xs" data-testid="whatsapp-action">
+                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                  </Button>
+                  <Button onClick={() => setVisitDateOpen(true)} size="sm" className="bg-orange-600 hover:bg-orange-700 text-white gap-1.5 h-8 text-xs" data-testid="visit-action">
+                    <Calendar className="w-3.5 h-3.5" /> Agendar Visita
+                  </Button>
+                  {!proposalOk && (
+                    <Button onClick={() => setProposalOpen(true)} size="sm" className="bg-purple-600 hover:bg-purple-700 text-white gap-1.5 h-8 text-xs" data-testid="proposal-action">
+                      <Send className="w-3.5 h-3.5" /> {lead.proposal_data ? 'Confirmar Proposta' : 'Proposta'}
+                    </Button>
+                  )}
+                  {!closingOk && (
+                    <Button onClick={() => setClosingOpen(true)} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-8 text-xs" data-testid="closing-action">
+                      <CheckCircle className="w-3.5 h-3.5" /> {lead.closing_data ? 'Confirmar Fechamento' : 'Fechamento'}
+                    </Button>
+                  )}
+                </div>
                 <div className="flex gap-2 mb-3 flex-wrap">
                   {[
                     { val: 'note', label: 'Anotação', icon: FileText },
                     { val: 'call', label: 'Ligar', icon: PhoneCall },
-                    { val: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+                    { val: 'whatsapp', label: 'Nota WhatsApp', icon: MessageCircle },
                   ].map(a => (
                     <button key={a.val} onClick={() => setActType(a.val)}
                       className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition-all ${actType === a.val ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>

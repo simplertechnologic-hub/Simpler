@@ -587,6 +587,7 @@ async def edit_user(user_id: str, data: dict, current_user: dict = Depends(get_c
     allowed = ["name", "email", "phone", "status"]
     if editor["role"] == "dono" and target["role"] != "dono":
         allowed.append("role")
+        allowed.append("gerente_id")
     update = {k: v for k, v in data.items() if k in allowed and v is not None}
     # Validate role change
     if "role" in update:
@@ -658,15 +659,22 @@ async def get_lead(lead_id: str, current_user: dict = Depends(get_current_user))
 @api_router.post("/leads")
 async def create_lead(data: LeadCreate, current_user: dict = Depends(get_current_user)):
     user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
     lead_doc = data.model_dump()
     lead_doc["id"] = str(uuid.uuid4())
-    lead_doc["empresa_id"] = user_doc.get("empresa_id") if user_doc else None
+    lead_doc["empresa_id"] = empresa_id
     lead_doc["created_at"] = datetime.now(timezone.utc).isoformat()
     lead_doc["last_contact"] = None
     lead_doc["next_action"] = ""
     lead_doc["owner_id"] = current_user["sub"]
     lead_doc["owner_name"] = current_user.get("name", "")
-    lead_doc["followers"] = [current_user["sub"]]
+    # Auto-follow: creator + all donos of the empresa
+    followers = {current_user["sub"]}
+    if empresa_id:
+        donos = await db.users.find({"empresa_id": empresa_id, "role": "dono"}, {"_id": 0, "id": 1}).to_list(10)
+        for d in donos:
+            followers.add(d["id"])
+    lead_doc["followers"] = list(followers)
     lead_doc["last_interaction_at"] = datetime.now(timezone.utc).isoformat()
     if not lead_doc.get("assigned_broker_id"):
         lead_doc["assigned_broker_id"] = current_user["sub"]
@@ -818,6 +826,10 @@ async def delete_lead(lead_id: str, current_user: dict = Depends(get_current_use
         raise HTTPException(status_code=404, detail="Lead not found")
     if not can_edit_lead(user_doc, lead):
         raise HTTPException(status_code=403, detail="Sem permissão para excluir este lead.")
+    # Cascade: delete sales, activities, documents tied to this lead
+    await db.sales.delete_many({"lead_id": lead_id})
+    await db.activities.delete_many({"lead_id": lead_id})
+    await db.documents.delete_many({"lead_id": lead_id})
     await db.leads.delete_one({"id": lead_id})
     return {"status": "deleted"}
 
@@ -1133,6 +1145,54 @@ async def delete_imovel(imovel_id: str, current_user: dict = Depends(get_current
         raise HTTPException(status_code=404, detail="Imóvel not found")
     return {"status": "deleted"}
 
+async def compute_time_metrics(lead_query: dict):
+    """Returns (avg_days_to_close, avg_days_to_visit) based on activities."""
+    leads = await db.leads.find(lead_query, {"_id": 0, "id": 1, "created_at": 1, "status": 1}).to_list(10000)
+    lead_ids = [l["id"] for l in leads]
+    if not lead_ids:
+        return (None, None)
+    # Activities per lead (closing & visit)
+    acts = await db.activities.find(
+        {"lead_id": {"$in": lead_ids}, "activity_type": {"$in": ["closing", "visit"]}},
+        {"_id": 0, "lead_id": 1, "activity_type": 1, "created_at": 1}
+    ).to_list(50000)
+    first_visit = {}
+    first_closing = {}
+    for a in acts:
+        lid = a["lead_id"]
+        ts = a.get("created_at")
+        if not ts:
+            continue
+        if a["activity_type"] == "visit" and lid not in first_visit:
+            first_visit[lid] = ts
+        elif a["activity_type"] == "closing" and lid not in first_closing:
+            first_closing[lid] = ts
+    lead_map = {l["id"]: l for l in leads}
+
+    def days_diff(iso_a, iso_b):
+        try:
+            a = datetime.fromisoformat(iso_a.replace("Z", "+00:00"))
+            b = datetime.fromisoformat(iso_b.replace("Z", "+00:00"))
+            return max((b - a).total_seconds() / 86400, 0)
+        except Exception:
+            return None
+
+    close_deltas = []
+    visit_deltas = []
+    for lid, l in lead_map.items():
+        created = l.get("created_at")
+        if created and lid in first_closing:
+            d = days_diff(created, first_closing[lid])
+            if d is not None:
+                close_deltas.append(d)
+        if created and lid in first_visit:
+            d = days_diff(created, first_visit[lid])
+            if d is not None:
+                visit_deltas.append(d)
+    avg_close = round(sum(close_deltas) / len(close_deltas), 1) if close_deltas else None
+    avg_visit = round(sum(visit_deltas) / len(visit_deltas), 1) if visit_deltas else None
+    return (avg_close, avg_visit)
+
 # ============ REPORTS (PERFORMANCE POR CORRETOR) ============
 @api_router.get("/reports/performance")
 async def get_performance_report(current_user: dict = Depends(get_current_user)):
@@ -1156,17 +1216,20 @@ async def get_performance_report(current_user: dict = Depends(get_current_user))
     result = []
     for broker in brokers:
         bid = broker["id"]
-        total_leads = await db.leads.count_documents({"assigned_broker_id": bid, "empresa_id": empresa_id})
-        visitas = await db.leads.count_documents({"assigned_broker_id": bid, "empresa_id": empresa_id, "status": "visita"})
-        fechados = await db.leads.count_documents({"assigned_broker_id": bid, "empresa_id": empresa_id, "status": "fechado"})
+        lq = {"assigned_broker_id": bid, "empresa_id": empresa_id}
+        total_leads = await db.leads.count_documents(lq)
+        visitas = await db.leads.count_documents({**lq, "status": "visita"})
+        fechados = await db.leads.count_documents({**lq, "status": "fechado"})
         sales_count = await db.sales.count_documents({"broker_id": bid, "empresa_id": empresa_id})
         rate = round(fechados / max(total_leads, 1) * 100, 1)
+        avg_close, avg_visit = await compute_time_metrics(lq)
 
         result.append({
             "broker_id": bid, "name": broker["name"],
             "leads": total_leads, "visitas": visitas,
             "fechamentos": sales_count, "taxa_conversao": rate,
-            "tempo_medio": "12 dias"
+            "tempo_medio_fechamento": avg_close,
+            "tempo_medio_visita": avg_visit,
         })
 
     return result
@@ -1239,8 +1302,15 @@ async def get_reports_dashboard(month: Optional[int] = None, year: Optional[int]
         else:
             brokers_list = await db.users.find({"empresa_id": empresa_id, "gerente_id": user_doc["id"], "role": "corretor", "status": "ativo"}, {"_id": 0, "id": 1, "name": 1}).to_list(100)
 
+    avg_close, avg_visit = await compute_time_metrics(base_lq)
+
     return {
-        "kpis": {"taxa_conversao": taxa, "total_leads": total_leads, "visitas": visitas, "fechamentos": total_sales, "tempo_medio": 12},
+        "kpis": {
+            "taxa_conversao": taxa, "total_leads": total_leads, "visitas": visitas,
+            "fechamentos": total_sales,
+            "tempo_medio_fechamento": avg_close,
+            "tempo_medio_visita": avg_visit,
+        },
         "funnel": funnel,
         "monthly_evolution": monthly_evolution,
         "comparison": {"current_month_sales": curr_s, "prev_month_sales": prev_s, "diff": curr_s - prev_s},
@@ -1416,6 +1486,50 @@ async def migrate_commissions(current_user: dict = Depends(get_current_user)):
     report["cleaned_legacy_flags"] = cleanup.modified_count
 
     return {"status": "ok", "empresa_id": empresa_id, "report": report}
+
+@api_router.get("/notifications")
+async def get_notifications(current_user: dict = Depends(get_current_user)):
+    """Computed notifications based on lead activity thresholds.
+    - Corretor: leads assigned to them that are 3+ days inactive (follow-up urgency)
+    - Gerente/Dono: leads in scope that are 5+ days inactive (escalation)
+    """
+    user_doc = await get_full_user(current_user["sub"])
+    if not user_doc:
+        return []
+    role = user_doc["role"]
+    now = datetime.now(timezone.utc)
+    lead_query = await build_lead_query(current_user)
+    # Exclude final stages
+    lead_query = {**lead_query, "status": {"$nin": ["fechado", "perdido"]}}
+    leads = await db.leads.find(lead_query, {"_id": 0, "id": 1, "name": 1, "status": 1, "last_interaction_at": 1, "created_at": 1, "owner_name": 1, "assigned_broker_id": 1}).to_list(10000)
+    threshold = 5 if role in ("dono", "gerente") else 3
+    notifications = []
+    for l in leads:
+        iso = l.get("last_interaction_at") or l.get("created_at")
+        if not iso:
+            continue
+        try:
+            last = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+            days = (now - last).total_seconds() / 86400
+        except Exception:
+            continue
+        if days < threshold:
+            continue
+        days_int = int(days)
+        urgency = "high" if days >= 5 else "medium" if days >= 4 else "normal"
+        notifications.append({
+            "id": f"stale-{l['id']}",
+            "type": "stale_lead",
+            "lead_id": l["id"],
+            "lead_name": l.get("name"),
+            "status": l.get("status"),
+            "days_inactive": days_int,
+            "urgency": urgency,
+            "message": f"Lead parado há {days_int} dia(s) — faça follow-up"
+        })
+    # Sort by days_inactive desc (most urgent first)
+    notifications.sort(key=lambda x: x["days_inactive"], reverse=True)
+    return {"notifications": notifications, "count": len(notifications), "threshold_days": threshold}
 
 @api_router.get("/")
 async def root():

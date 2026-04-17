@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Badge } from '@/components/ui/badge';
 import { Plus, MapPin, Bed, Maximize, Trash2 } from 'lucide-react';
 import { imoveisAPI } from '@/services/api';
+import { formatBRL } from '@/lib/format';
 import { toast } from 'sonner';
 
 const Imoveis = ({ user, onLogout }) => {
@@ -98,7 +99,7 @@ const Imoveis = ({ user, onLogout }) => {
                     {im.area && <div className="flex items-center gap-1"><Maximize className="w-3.5 h-3.5 text-slate-400" /><span className="text-xs text-slate-600">{im.area}</span></div>}
                   </div>
                   <div className="flex items-center justify-between">
-                    <p className="text-lg font-bold text-blue-600">R$ {Number(im.price).toLocaleString('pt-BR')}</p>
+                    <p className="text-lg font-bold text-blue-600">{formatBRL(Number(im.price))}</p>
                     <Button size="sm" variant="ghost" className="h-8 text-red-500 hover:bg-red-50" onClick={() => handleDelete(im.id)}><Trash2 className="w-4 h-4" /></Button>
                   </div>
                   {im.description && <p className="text-xs text-slate-500 mt-2 line-clamp-2">{im.description}</p>}
