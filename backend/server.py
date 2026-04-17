@@ -5,6 +5,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 import uuid
+import base64
 import requests as sync_requests
 from pathlib import Path
 from typing import Optional
@@ -826,10 +827,11 @@ async def delete_lead(lead_id: str, current_user: dict = Depends(get_current_use
         raise HTTPException(status_code=404, detail="Lead not found")
     if not can_edit_lead(user_doc, lead):
         raise HTTPException(status_code=403, detail="Sem permissão para excluir este lead.")
-    # Cascade: delete sales, activities, documents tied to this lead
+    # Cascade: delete sales, activities, documents, notifications tied to this lead
     await db.sales.delete_many({"lead_id": lead_id})
     await db.activities.delete_many({"lead_id": lead_id})
     await db.documents.delete_many({"lead_id": lead_id})
+    await db.notifications.delete_many({"lead_id": lead_id})
     await db.leads.delete_one({"id": lead_id})
     return {"status": "deleted"}
 
@@ -934,15 +936,25 @@ async def get_weekly_activity(current_user: dict = Depends(get_current_user)):
 @api_router.post("/activities")
 async def create_activity(data: ActivityCreate, current_user: dict = Depends(get_current_user)):
     user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
     act = {
         "id": str(uuid.uuid4()), "lead_id": data.lead_id, "broker_id": current_user["sub"],
-        "empresa_id": user_doc.get("empresa_id") if user_doc else None,
+        "empresa_id": empresa_id,
         "activity_type": data.activity_type, "description": data.description,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.activities.insert_one(act)
     act.pop("_id", None)
     await db.leads.update_one({"id": data.lead_id}, {"$set": {"last_contact": act["created_at"], "last_interaction_at": act["created_at"]}})
+    # Notify managers on key events triggered by corretor
+    if user_doc and user_doc.get("role") == "corretor" and data.activity_type in ("visit", "proposal", "closing"):
+        lead = await db.leads.find_one({"id": data.lead_id}, {"_id": 0, "name": 1})
+        labels = {"visit": "agendou visita", "proposal": "atualizou proposta", "closing": "fechou venda"}
+        await notify_managers(
+            current_user, empresa_id, f"activity_{data.activity_type}",
+            f"{current_user.get('name','Corretor')} {labels[data.activity_type]} no lead {lead.get('name','')}",
+            lead_id=data.lead_id, lead_name=lead.get("name") if lead else None
+        )
     return act
 
 # ============ SALES / RANKING / COMMISSIONS ============
@@ -1530,6 +1542,126 @@ async def get_notifications(current_user: dict = Depends(get_current_user)):
     # Sort by days_inactive desc (most urgent first)
     notifications.sort(key=lambda x: x["days_inactive"], reverse=True)
     return {"notifications": notifications, "count": len(notifications), "threshold_days": threshold}
+
+async def notify_managers(current_user: dict, empresa_id: str, event_type: str, message: str, lead_id: Optional[str] = None, lead_name: Optional[str] = None):
+    """Dispatch in-app notifications to all dono+gerente of the empresa for key events.
+    Notifications stored in db.notifications (collection created on demand).
+    """
+    if not empresa_id:
+        return
+    managers = await db.users.find(
+        {"empresa_id": empresa_id, "role": {"$in": ["dono", "gerente"]}, "status": "ativo"},
+        {"_id": 0, "id": 1}
+    ).to_list(100)
+    now = datetime.now(timezone.utc).isoformat()
+    sender_name = current_user.get("name", "Sistema")
+    sender_id = current_user.get("sub")
+    docs = []
+    for m in managers:
+        if m["id"] == sender_id:
+            continue  # don't notify the actor
+        docs.append({
+            "id": str(uuid.uuid4()),
+            "user_id": m["id"],
+            "empresa_id": empresa_id,
+            "event_type": event_type,
+            "message": message,
+            "lead_id": lead_id,
+            "lead_name": lead_name,
+            "sender_name": sender_name,
+            "read": False,
+            "created_at": now,
+        })
+    if docs:
+        await db.notifications.insert_many(docs)
+
+@api_router.get("/notifications-feed")
+async def get_notifications_feed(limit: int = 20, current_user: dict = Depends(get_current_user)):
+    """Inbox-style notifications for dono/gerente."""
+    items = await db.notifications.find(
+        {"user_id": current_user["sub"]},
+        {"_id": 0}
+    ).sort("created_at", -1).limit(limit).to_list(limit)
+    unread = sum(1 for n in items if not n.get("read"))
+    return {"notifications": items, "unread": unread}
+
+@api_router.post("/notifications-feed/{notif_id}/read")
+async def mark_notification_read(notif_id: str, current_user: dict = Depends(get_current_user)):
+    await db.notifications.update_one(
+        {"id": notif_id, "user_id": current_user["sub"]},
+        {"$set": {"read": True}}
+    )
+    return {"status": "ok"}
+
+# ============ DOCUMENTS (BASE64 STORAGE) ============
+MAX_DOC_SIZE = 8 * 1024 * 1024  # 8MB
+
+@api_router.post("/documents")
+async def upload_document(lead_id: str = Query(...), doc_type: str = Query("Outro"), file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not lead or not can_edit_lead(user_doc, lead):
+        raise HTTPException(status_code=403, detail="Sem permissão para este lead")
+    contents = await file.read()
+    if len(contents) > MAX_DOC_SIZE:
+        raise HTTPException(status_code=413, detail="Arquivo acima de 8MB")
+    encoded = base64.b64encode(contents).decode("utf-8")
+    doc = {
+        "id": str(uuid.uuid4()),
+        "lead_id": lead_id,
+        "empresa_id": lead.get("empresa_id"),
+        "uploaded_by": current_user["sub"],
+        "uploader_name": current_user.get("name", ""),
+        "file_name": file.filename or "arquivo",
+        "content_type": file.content_type or "application/octet-stream",
+        "doc_type": doc_type,
+        "size": len(contents),
+        "data_b64": encoded,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.documents.insert_one(doc)
+    doc.pop("_id", None)
+    out = {k: v for k, v in doc.items() if k != "data_b64"}
+    return out
+
+@api_router.get("/documents")
+async def list_documents(lead_id: Optional[str] = None, current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
+    query = {"empresa_id": empresa_id}
+    if lead_id:
+        query["lead_id"] = lead_id
+    docs = await db.documents.find(query, {"_id": 0, "data_b64": 0}).sort("created_at", -1).to_list(5000)
+    return docs
+
+@api_router.get("/documents/{doc_id}/download")
+async def download_document(doc_id: str, current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    doc = await db.documents.find_one({"id": doc_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Not found")
+    if doc.get("empresa_id") != user_doc.get("empresa_id"):
+        raise HTTPException(status_code=403, detail="Access denied")
+    data = base64.b64decode(doc["data_b64"])
+    return Response(
+        content=data,
+        media_type=doc.get("content_type", "application/octet-stream"),
+        headers={"Content-Disposition": f'inline; filename="{doc["file_name"]}"'}
+    )
+
+@api_router.delete("/documents/{doc_id}")
+async def delete_document(doc_id: str, current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    doc = await db.documents.find_one({"id": doc_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Not found")
+    if doc.get("empresa_id") != user_doc.get("empresa_id"):
+        raise HTTPException(status_code=403, detail="Access denied")
+    # Uploader or dono/gerente can delete
+    if user_doc["role"] == "corretor" and doc.get("uploaded_by") != current_user["sub"]:
+        raise HTTPException(status_code=403, detail="Somente quem anexou pode excluir")
+    await db.documents.delete_one({"id": doc_id})
+    return {"status": "deleted"}
 
 @api_router.get("/")
 async def root():

@@ -80,18 +80,6 @@ export const commissionsAPI = {
   },
 };
 
-export const documentsAPI = {
-  getByLead: (leadId) => api.get(`/documents/${leadId}`),
-  upload: (leadId, docType, file) => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return api.post(`/documents/upload?lead_id=${leadId}&document_type=${docType}`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-  },
-  download: (docId) => api.get(`/documents/download/${docId}`, { responseType: 'blob' }),
-};
-
 export const coachAPI = {
   analyze: (role) => api.post('/coach/analyze', { role }),
 };
@@ -121,6 +109,24 @@ export const dashboardAPI = {
 
 export const notificationsAPI = {
   get: () => api.get('/notifications'),
+  feed: () => api.get('/notifications-feed'),
+  markRead: (id) => api.post(`/notifications-feed/${id}/read`),
+};
+
+export const documentsAPI = {
+  list: (leadId) => api.get(leadId ? `/documents?lead_id=${leadId}` : '/documents'),
+  upload: (leadId, docType, file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return api.post(`/documents?lead_id=${leadId}&doc_type=${encodeURIComponent(docType)}`, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+  },
+  downloadUrl: (docId) => {
+    const base = (api.defaults.baseURL || '').replace(/\/$/, '');
+    return `${base}/documents/${docId}/download`;
+  },
+  delete: (docId) => api.delete(`/documents/${docId}`),
 };
 
 export const usersAPI = {

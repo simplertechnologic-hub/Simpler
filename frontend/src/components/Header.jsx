@@ -14,9 +14,18 @@ const Header = ({ user, onMenuClick }) => {
 
   const load = async () => {
     try {
-      const r = await notificationsAPI.get();
-      setNotifs(r.data.notifications || []);
-      setCount(r.data.count || 0);
+      const [staleRes, feedRes] = await Promise.all([
+        notificationsAPI.get(),
+        notificationsAPI.feed().catch(() => ({ data: { notifications: [], unread: 0 } })),
+      ]);
+      const stale = (staleRes.data.notifications || []).map(n => ({ ...n, _source: 'stale' }));
+      const inbox = (feedRes.data.notifications || []).map(n => ({
+        id: n.id, type: n.event_type, lead_id: n.lead_id, lead_name: n.lead_name,
+        urgency: n.read ? 'normal' : 'medium', message: n.message, _source: 'inbox', read: n.read
+      }));
+      const combined = [...inbox, ...stale];
+      setNotifs(combined);
+      setCount((staleRes.data.count || 0) + (feedRes.data.unread || 0));
     } catch (e) { /* silent */ }
   };
 
@@ -87,14 +96,21 @@ const Header = ({ user, onMenuClick }) => {
                 )}
                 {notifs.map((n) => (
                   <button
-                    key={n.id}
-                    onClick={() => { setOpen(false); navigate(`/negocio/${n.lead_id}`); }}
+                    key={`${n._source}-${n.id}`}
+                    onClick={async () => {
+                      if (n._source === 'inbox' && !n.read) {
+                        try { await notificationsAPI.markRead(n.id); } catch (e) { /* silent */ }
+                      }
+                      setOpen(false);
+                      if (n.lead_id) navigate(`/negocio/${n.lead_id}`);
+                      load();
+                    }}
                     className="w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-slate-50 border-b border-slate-100 last:border-0 transition-colors"
-                    data-testid={`notification-${n.lead_id}`}
+                    data-testid={`notification-${n.id}`}
                   >
                     <span className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${urgencyDot(n.urgency)}`} />
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">{n.lead_name}</p>
+                      <p className="text-sm font-medium text-slate-900 truncate">{n.lead_name || '—'}</p>
                       <p className="text-xs text-slate-500">{n.message}</p>
                     </div>
                   </button>

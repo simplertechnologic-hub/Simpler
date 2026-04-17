@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Layout from '@/components/Layout';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Card, CardContent } from '@/components/ui/card';
@@ -88,12 +89,17 @@ const needsRevalidation = (lead) => {
 const LeadCard = ({ lead, index }) => {
   const stale = isStale(lead);
   const revalidate = needsRevalidation(lead);
+  const navigate = useNavigate();
   return (
     <Draggable draggableId={lead.id} index={index}>
       {(provided, snapshot) => (
         <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps}
           className={`mb-3 transition-all duration-300 ${snapshot.isDragging ? 'opacity-80 scale-[0.96] rotate-1' : ''}`}>
-          <Card className={`border shadow-sm hover:shadow-md transition-all bg-white ${stale ? 'border-red-400 border-2' : 'border-slate-200'}`} data-testid={`lead-card-${lead.id}`}>
+          <Card
+            onClick={() => navigate(`/negocio/${lead.id}#observacoes`)}
+            className={`border shadow-sm hover:shadow-md transition-all bg-white cursor-pointer ${stale ? 'border-red-400 border-2' : 'border-slate-200'}`}
+            data-testid={`lead-card-${lead.id}`}
+          >
             <CardContent className="p-4">
               {/* Owner name */}
               {lead.owner_name && (
@@ -219,7 +225,14 @@ const Pipeline = ({ user, onLogout }) => {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1"><Label>Email</Label><Input value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} /></div>
-                  <div className="space-y-1"><Label>CPF/CNPJ</Label><Input value={form.cpf_cnpj} onChange={e => setForm(p => ({ ...p, cpf_cnpj: e.target.value }))} /></div>
+                  <div className="space-y-1"><Label>CPF</Label><Input value={form.cpf_cnpj} onChange={e => {
+                    const d = (e.target.value || '').replace(/\D/g, '').slice(0, 11);
+                    let v = d;
+                    if (d.length > 3) v = `${d.slice(0,3)}.${d.slice(3)}`;
+                    if (d.length > 6) v = `${d.slice(0,3)}.${d.slice(3,6)}.${d.slice(6)}`;
+                    if (d.length > 9) v = `${d.slice(0,3)}.${d.slice(3,6)}.${d.slice(6,9)}-${d.slice(9)}`;
+                    setForm(p => ({ ...p, cpf_cnpj: v }));
+                  }} maxLength={14} placeholder="000.000.000-00" data-testid="input-cpf" /></div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1"><Label>Imóvel</Label><Input value={form.property_interest} onChange={e => setForm(p => ({ ...p, property_interest: e.target.value }))} /></div>

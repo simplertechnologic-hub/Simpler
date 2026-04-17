@@ -9,8 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { ArrowLeft, Phone, Mail, Clock, Plus, FileText, Calendar, MessageCircle, PhoneCall, Send, CheckCircle, XCircle, Lock } from 'lucide-react';
-import { leadsAPI, activitiesAPI, salesAPI, usersAPI } from '@/services/api';
+import { ArrowLeft, Phone, Mail, Clock, Plus, FileText, Calendar, MessageCircle, PhoneCall, Send, CheckCircle, XCircle, Lock, Trash2, Pencil, Upload, Download } from 'lucide-react';
+import { leadsAPI, activitiesAPI, salesAPI, usersAPI, documentsAPI } from '@/services/api';
 import { formatBRL } from '@/lib/format';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
@@ -18,6 +18,16 @@ import confetti from 'canvas-confetti';
 const STAGES = ['novo-lead', 'atendimento', 'visita', 'proposta', 'fechado', 'perdido'];
 const STAGE_LABELS = { 'novo-lead': 'Lead Novo', 'atendimento': 'Em Atendimento', 'visita': 'Visita', 'proposta': 'Proposta', 'fechado': 'Fechado', 'perdido': 'Perdido' };
 const STAGE_COLORS = { 'novo-lead': 'bg-blue-500', 'atendimento': 'bg-amber-500', 'visita': 'bg-orange-500', 'proposta': 'bg-purple-500', 'fechado': 'bg-emerald-500', 'perdido': 'bg-red-500' };
+const ORIGIN_NEGOCIO_LABELS = { campanha: 'Campanha de Anúncio', carteira: 'Carteira Corretor', whatsapp: 'WhatsApp', site: 'Site', indicacao: 'Indicação', portal: 'Portal' };
+
+// CPF mask (000.000.000-00, max 11 digits)
+const maskCPF = (v = '') => {
+  const d = (v || '').replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+};
 
 const actIcons = { call: PhoneCall, whatsapp: MessageCircle, visit: Calendar, note: FileText, proposal: Send, closing: CheckCircle };
 
@@ -37,25 +47,48 @@ const NegocioDetalhe = ({ user, onLogout }) => {
   const [brokers, setBrokers] = useState([]);
   const [visitDateOpen, setVisitDateOpen] = useState(false);
   const [visitDateInput, setVisitDateInput] = useState('');
+  const [editSidebar, setEditSidebar] = useState(false);
+  const [sidebarDraft, setSidebarDraft] = useState({});
+  const [documents, setDocuments] = useState([]);
   const [proposal, setProposal] = useState({ date: '', payment_date: '', entry_value: '', type: 'financiado' });
   const [closing, setClosing] = useState({ property_name: '', signature_date: '', vgv: '', commission_rate: '', commission_receive_date: '', region: 'Zona Sul', developer: '' });
 
   const reload = async () => {
     try {
-      const [lr, ar] = await Promise.all([leadsAPI.get(id), activitiesAPI.getByLead(id)]);
+      const [lr, ar, dr] = await Promise.all([
+        leadsAPI.get(id),
+        activitiesAPI.getByLead(id),
+        documentsAPI.list(id).catch(() => ({ data: [] })),
+      ]);
       setLead(lr.data);
       setActivities(ar.data);
-      // Prefill proposal/closing forms with existing data (for revalidation)
-      if (lr.data?.proposal_data) {
-        setProposal(prev => ({ ...prev, ...lr.data.proposal_data }));
-      }
-      if (lr.data?.closing_data) {
-        setClosing(prev => ({ ...prev, ...lr.data.closing_data }));
-      }
+      setDocuments(dr.data || []);
+      // Init inline edit draft
+      setSidebarDraft({
+        name: lr.data.name || '',
+        phone: lr.data.phone || '',
+        email: lr.data.email || '',
+        cpf_cnpj: lr.data.cpf_cnpj || '',
+        origin: lr.data.origin || '',
+        property_interest: lr.data.property_interest || '',
+        observations: lr.data.observations || '',
+      });
+      if (lr.data?.proposal_data) setProposal(prev => ({ ...prev, ...lr.data.proposal_data }));
+      if (lr.data?.closing_data) setClosing(prev => ({ ...prev, ...lr.data.closing_data }));
     } catch (e) { console.error(e); }
   };
 
   useEffect(() => { reload(); }, [id]);
+
+  // Scroll to observations when URL has #observacoes
+  useEffect(() => {
+    if (lead && window.location.hash === '#observacoes') {
+      setTimeout(() => {
+        const el = document.getElementById('observacoes');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 300);
+    }
+  }, [lead]);
 
   // Load brokers (only for dono/gerente, for owner change dropdown)
   useEffect(() => {
@@ -173,6 +206,27 @@ const NegocioDetalhe = ({ user, onLogout }) => {
     } catch (e) { toast.error('Erro'); }
   };
 
+  // Delete lead entirely (only from 'perdido' stage)
+  const handleDeleteLead = async () => {
+    if (!window.confirm('Excluir este lead permanentemente? Esta ação é irreversível e removerá histórico, documentos e atividades vinculadas.')) return;
+    try {
+      await leadsAPI.delete(id);
+      toast.success('Lead excluído');
+      navigate('/pipeline');
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Erro ao excluir');
+    }
+  };
+
+  // Inline edit sidebar
+  const saveFieldInline = async (field, value) => {
+    try {
+      await leadsAPI.update(id, { [field]: value });
+      toast.success('Atualizado!');
+      reload();
+    } catch (e) { toast.error('Erro ao salvar'); }
+  };
+
   if (!lead) return <Layout user={user} onLogout={onLogout}><div className="p-8 text-center text-slate-500">Carregando...</div></Layout>;
 
   const currentIdx = STAGES.indexOf(lead.status);
@@ -196,7 +250,20 @@ const NegocioDetalhe = ({ user, onLogout }) => {
           <ArrowLeft className="w-4 h-4" /> Voltar
         </Button>
 
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-1" data-testid="negocio-detail-title">Negócio {lead.name}</h1>
+        <div className="flex items-start justify-between gap-3 mb-1 flex-wrap">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="negocio-detail-title">Negócio {lead.name}</h1>
+          {lead.status === 'perdido' && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleDeleteLead}
+              className="h-8 gap-1.5 text-xs text-red-600 border-red-200 hover:bg-red-50"
+              data-testid="delete-lead-btn"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Excluir Lead
+            </Button>
+          )}
+        </div>
 
         {/* Owner & Follow */}
         <div className="flex items-center gap-3 mb-3 flex-wrap">
@@ -378,27 +445,76 @@ const NegocioDetalhe = ({ user, onLogout }) => {
 
         {/* 3-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Left: Client Data */}
+          {/* Left: Client Data (editable) */}
           <div className="lg:col-span-3">
             <Card className="border border-slate-200 shadow-sm">
-              <CardHeader className="pb-2"><CardTitle className="text-sm font-semibold text-slate-900">Dados do Cliente</CardTitle></CardHeader>
+              <CardHeader className="pb-2 flex-row items-center justify-between">
+                <CardTitle className="text-sm font-semibold text-slate-900">Dados do Cliente</CardTitle>
+                <button onClick={() => setEditSidebar(v => !v)} className="text-slate-400 hover:text-slate-700" aria-label="Editar" data-testid="toggle-edit-sidebar">
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center gap-3 mb-3">
                   <Avatar className="w-14 h-14"><AvatarFallback className="bg-blue-600 text-white text-lg font-bold">{lead.name?.charAt(0)}</AvatarFallback></Avatar>
-                  <div><p className="text-sm font-bold text-slate-900">{lead.name}</p></div>
+                  <div className="flex-1 min-w-0">
+                    {editSidebar ? (
+                      <Input value={sidebarDraft.name} onChange={e => setSidebarDraft(p => ({ ...p, name: e.target.value }))} onBlur={() => saveFieldInline('name', sidebarDraft.name)} className="h-8 text-sm" data-testid="edit-name" />
+                    ) : (
+                      <p className="text-sm font-bold text-slate-900 truncate">{lead.name}</p>
+                    )}
+                  </div>
                 </div>
                 {[
-                  { label: 'Telefone', value: lead.phone },
-                  { label: 'Email', value: lead.email || '-' },
-                  { label: 'CPF/CNPJ', value: lead.cpf_cnpj || '-' },
-                  { label: 'Origem', value: lead.origin },
-                  { label: 'Imóvel', value: lead.property_interest || '-' },
+                  { field: 'phone', label: 'Telefone', value: lead.phone, type: 'text', mask: 'phone' },
+                  { field: 'email', label: 'Email', value: lead.email || '', type: 'email' },
+                  { field: 'cpf_cnpj', label: 'CPF/CNPJ', value: lead.cpf_cnpj || '', type: 'text', mask: 'cpf' },
+                  { field: 'origin', label: 'Origem', value: lead.origin, type: 'select', options: [['campanha', 'Campanha de Anúncio'], ['carteira', 'Carteira Corretor'], ['whatsapp', 'WhatsApp'], ['site', 'Site'], ['indicacao', 'Indicação'], ['portal', 'Portal']] },
+                  { field: 'property_interest', label: 'Imóvel', value: lead.property_interest || '', type: 'text' },
                 ].map(item => (
                   <div key={item.label} className="py-2 border-b border-slate-100 last:border-0">
                     <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{item.label}</p>
-                    <p className="text-sm text-slate-800 mt-0.5">{item.value}</p>
+                    {editSidebar ? (
+                      item.type === 'select' ? (
+                        <select className="w-full h-8 px-2 rounded border border-slate-200 bg-white text-sm mt-1" value={sidebarDraft[item.field] || ''} onChange={e => { setSidebarDraft(p => ({ ...p, [item.field]: e.target.value })); saveFieldInline(item.field, e.target.value); }} data-testid={`edit-${item.field}`}>
+                          {item.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                      ) : (
+                        <Input
+                          type={item.type}
+                          value={sidebarDraft[item.field] || ''}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            const v = item.mask === 'cpf' ? maskCPF(raw) : raw;
+                            setSidebarDraft(p => ({ ...p, [item.field]: v }));
+                          }}
+                          onBlur={() => saveFieldInline(item.field, sidebarDraft[item.field])}
+                          maxLength={item.mask === 'cpf' ? 14 : undefined}
+                          className="h-8 text-sm mt-1"
+                          data-testid={`edit-${item.field}`}
+                        />
+                      )
+                    ) : (
+                      <p className="text-sm text-slate-800 mt-0.5">{item.label === 'Origem' ? (ORIGIN_NEGOCIO_LABELS[item.value] || item.value) : (item.value || '-')}</p>
+                    )}
                   </div>
                 ))}
+                {/* Observations — scroll-target */}
+                <div id="observacoes" className="py-2 border-b border-slate-100">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Observações</p>
+                  {editSidebar ? (
+                    <Textarea
+                      value={sidebarDraft.observations || ''}
+                      onChange={e => setSidebarDraft(p => ({ ...p, observations: e.target.value }))}
+                      onBlur={() => saveFieldInline('observations', sidebarDraft.observations)}
+                      rows={3}
+                      className="mt-1 text-sm"
+                      data-testid="edit-observations"
+                    />
+                  ) : (
+                    <p className="text-sm text-slate-800 mt-0.5 whitespace-pre-wrap">{lead.observations || '—'}</p>
+                  )}
+                </div>
                 {/* Gamification status */}
                 <div className="pt-2 space-y-1.5">
                   <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Progresso</p>
@@ -456,6 +572,53 @@ const NegocioDetalhe = ({ user, onLogout }) => {
                 <Button onClick={addActivity} className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5 w-full" data-testid="save-activity-btn">
                   <Plus className="w-4 h-4" /> Salvar Atividade
                 </Button>
+              </CardContent>
+            </Card>
+
+            {/* Attachments */}
+            <Card className="border border-slate-200 shadow-sm mt-4" data-testid="attachments-card">
+              <CardHeader className="pb-2 flex-row items-center justify-between">
+                <CardTitle className="text-sm font-semibold text-slate-900 flex items-center gap-2"><FileText className="w-3.5 h-3.5" /> Anexos ({documents.length})</CardTitle>
+                <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50" data-testid="attach-btn">
+                  <Upload className="w-3 h-3" /> Anexar
+                  <input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={async (e) => {
+                    const f = e.target.files[0]; if (!f) return;
+                    try {
+                      await documentsAPI.upload(id, 'Outro', f);
+                      toast.success('Anexo enviado!');
+                      reload();
+                    } catch (err) { toast.error(err.response?.data?.detail || 'Erro ao enviar'); }
+                    e.target.value = '';
+                  }} />
+                </label>
+              </CardHeader>
+              <CardContent>
+                {documents.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-4">Nenhum anexo</p>
+                ) : (
+                  <div className="space-y-2">
+                    {documents.map(d => (
+                      <div key={d.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg border border-slate-200 text-xs" data-testid={`attach-${d.id}`}>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-slate-900 truncate">{d.file_name}</p>
+                          <p className="text-[10px] text-slate-400">{d.doc_type} · {Math.round((d.size || 0) / 1024)} KB · {d.uploader_name}</p>
+                        </div>
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          <button className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded" onClick={() => {
+                            const token = localStorage.getItem('token');
+                            fetch(documentsAPI.downloadUrl(d.id), { headers: { Authorization: `Bearer ${token}` } })
+                              .then(r => r.blob()).then(b => { const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = d.file_name; a.click(); URL.revokeObjectURL(u); })
+                              .catch(() => toast.error('Erro ao baixar'));
+                          }} data-testid={`attach-download-${d.id}`} aria-label="Baixar"><Download className="w-3.5 h-3.5" /></button>
+                          <button className="p-1.5 text-red-600 hover:bg-red-50 rounded" onClick={async () => {
+                            if (!window.confirm('Excluir anexo?')) return;
+                            try { await documentsAPI.delete(d.id); toast.success('Excluído'); reload(); } catch (err) { toast.error('Erro'); }
+                          }} data-testid={`attach-delete-${d.id}`} aria-label="Excluir"><Trash2 className="w-3.5 h-3.5" /></button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

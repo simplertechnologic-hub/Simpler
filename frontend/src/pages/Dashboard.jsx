@@ -93,8 +93,14 @@ const Dashboard = ({ user, onLogout }) => {
 
   const loadRealtime = async () => {
     try {
-      const res = await activitiesAPI.getRecent(15);
-      setFeed(res.data);
+      const [feedRes, statsRes, funnelRes] = await Promise.all([
+        activitiesAPI.getRecent(15),
+        statsAPI.get(),
+        dashboardAPI.funnel(),
+      ]);
+      setFeed(feedRes.data);
+      setStats(statsRes.data);
+      setFunnel(funnelRes.data.funnel || []);
     } catch (e) { /* silent */ }
   };
 
@@ -209,8 +215,11 @@ const Dashboard = ({ user, onLogout }) => {
         {/* Leads por Etapa + Ranking */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
           <Card className="border border-slate-200 shadow-sm" data-testid="leads-etapa-chart">
-            <CardHeader className="pb-2">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
               <CardTitle className="text-base font-semibold text-slate-900">Leads por Etapa</CardTitle>
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Live
+              </span>
             </CardHeader>
             <CardContent>
               <ResponsiveContainer width="100%" height={230}>
