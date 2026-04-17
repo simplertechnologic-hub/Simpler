@@ -1,76 +1,247 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { TrendingUp, Users, Eye, Clock, ChevronLeft, ChevronRight, Calendar, ArrowUpRight, ArrowDownRight, BarChart3 } from 'lucide-react';
 import { reportsAPI } from '@/services/api';
 
+const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const FUNNEL_COLORS = { 'novo-lead': '#3B82F6', 'atendimento': '#F59E0B', 'visita': '#F97316', 'proposta': '#8B5CF6', 'fechado': '#10B981', 'perdido': '#EF4444' };
+const FUNNEL_LABELS = { 'novo-lead': 'Lead Novo', 'atendimento': 'Em Atendimento', 'visita': 'Visita', 'proposta': 'Proposta', 'fechado': 'Fechado', 'perdido': 'Perdido' };
+
 const Relatorios = ({ user, onLogout }) => {
-  const [data, setData] = useState([]);
+  const now = new Date();
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [year, setYear] = useState(now.getFullYear());
+  const [brokerId, setBrokerId] = useState('');
+  const [dashboard, setDashboard] = useState(null);
+  const [perfData, setPerfData] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   const isCorretor = user?.role === 'corretor';
+  const isCurrentMonth = month === (now.getMonth() + 1) && year === now.getFullYear();
 
-  useEffect(() => {
-    if (isCorretor) return;
-    const fetch = async () => {
-      try { const r = await reportsAPI.performance(); setData(r.data); } catch (e) { console.error(e); }
-    };
-    fetch();
-  }, [isCorretor]);
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [dr, pr] = await Promise.all([
+        reportsAPI.dashboard(month, year, brokerId || undefined),
+        isCorretor ? Promise.resolve({ data: [] }) : reportsAPI.performance(),
+      ]);
+      setDashboard(dr.data);
+      setPerfData(pr.data);
+    } catch (e) { console.error(e); }
+    setLoading(false);
+  }, [month, year, brokerId, isCorretor]);
 
-  if (isCorretor) {
-    return (
-      <Layout user={user} onLogout={onLogout}>
-        <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">Relatórios</h1>
-          <p className="text-sm text-slate-500">Você não tem permissão para visualizar esta tabela.</p>
-        </div>
-      </Layout>
-    );
-  }
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const prevMonth = () => { if (month === 1) { setMonth(12); setYear(y => y - 1); } else { setMonth(m => m - 1); } };
+  const nextMonth = () => { if (isCurrentMonth) return; if (month === 12) { setMonth(1); setYear(y => y + 1); } else { setMonth(m => m + 1); } };
+
+  const kpis = dashboard?.kpis || {};
+  const funnel = dashboard?.funnel || {};
+  const evolution = dashboard?.monthly_evolution || [];
+  const comparison = dashboard?.comparison || {};
+  const brokersList = dashboard?.brokers_list || [];
+
+  const funnelData = Object.entries(funnel).filter(([, v]) => v > 0).map(([k, v]) => ({
+    name: FUNNEL_LABELS[k] || k, value: v, color: FUNNEL_COLORS[k] || '#64748B'
+  }));
+
+  const diff = comparison.diff || 0;
 
   return (
     <Layout user={user} onLogout={onLogout}>
       <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
+        {/* Header */}
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="relatorios-title">Relatórios</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Performance por Corretor</p>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="relatorios-title">Relatório Geral</h1>
+          <p className="text-sm text-slate-500 mt-0.5">Análise completa de performance da operação</p>
         </div>
 
-        <Card className="border border-slate-200 shadow-sm" data-testid="performance-table">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-base font-semibold text-slate-900">Performance por Corretor</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-4">
-            {data.length === 0 ? (
-              <div className="text-center py-12 text-sm text-slate-500">Nenhum dado de performance disponível</div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-slate-200">
-                      <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Corretor</th>
-                      <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Leads</th>
-                      <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Visitas</th>
-                      <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Fechamentos</th>
-                      <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Taxa de Conversão</th>
-                      <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Tempo Médio</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.map((row, idx) => (
-                      <tr key={row.broker_id || idx} className="border-b border-slate-100 hover:bg-slate-50 transition-colors" data-testid={`perf-row-${idx}`}>
-                        <td className="py-4 px-4 text-sm font-semibold text-slate-900">{row.name}</td>
-                        <td className="py-4 px-4 text-sm text-center text-slate-700">{row.leads}</td>
-                        <td className="py-4 px-4 text-sm text-center text-slate-700">{row.visitas}</td>
-                        <td className="py-4 px-4 text-sm text-center font-semibold text-emerald-600">{row.fechamentos}</td>
-                        <td className="py-4 px-4 text-sm text-center font-bold text-slate-900">{row.taxa_conversao}%</td>
-                        <td className="py-4 px-4 text-sm text-center text-slate-600">{row.tempo_medio}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+        {/* Filters Bar */}
+        <div className="flex flex-wrap items-center gap-3 mb-6 p-3 bg-white rounded-xl border border-slate-200" data-testid="filters-bar">
+          {/* Month Navigation */}
+          <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" onClick={prevMonth} className="h-8 w-8 p-0 border-slate-200" data-testid="prev-month"><ChevronLeft className="w-4 h-4" /></Button>
+            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
+              <Calendar className="w-3.5 h-3.5 text-blue-600" />
+              <span className="text-xs font-semibold text-slate-900">{MONTH_NAMES[month - 1]} {year}</span>
+            </div>
+            <Button variant="outline" size="sm" onClick={nextMonth} disabled={isCurrentMonth} className="h-8 w-8 p-0 border-slate-200 disabled:opacity-40" data-testid="next-month"><ChevronRight className="w-4 h-4" /></Button>
+          </div>
+
+          {/* Broker Filter */}
+          {brokersList.length > 0 && (
+            <select
+              value={brokerId}
+              onChange={(e) => setBrokerId(e.target.value)}
+              className="h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-700"
+              data-testid="filter-broker"
+            >
+              <option value="">Todos os Corretores</option>
+              {brokersList.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          )}
+
+          {/* Compare Badge */}
+          {diff !== 0 && (
+            <Badge className={`text-xs px-2 py-1 gap-1 ${diff > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'} border`} data-testid="comparison-badge">
+              {diff > 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+              {Math.abs(diff)} vs mês anterior
+            </Badge>
+          )}
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-6">
+          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-taxa">
+            <CardContent className="p-4 lg:p-5">
+              <div className="p-2 lg:p-2.5 rounded-xl bg-blue-50 w-fit mb-2 lg:mb-3">
+                <TrendingUp className="w-4 h-4 lg:w-5 lg:h-5 text-blue-600" strokeWidth={1.8} />
               </div>
-            )}
-          </CardContent>
-        </Card>
+              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : `${kpis.taxa_conversao || 0}%`}</div>
+              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">Taxa de Conversão</p>
+            </CardContent>
+          </Card>
+          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-leads">
+            <CardContent className="p-4 lg:p-5">
+              <div className="p-2 lg:p-2.5 rounded-xl bg-emerald-50 w-fit mb-2 lg:mb-3">
+                <Users className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-600" strokeWidth={1.8} />
+              </div>
+              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : kpis.total_leads || 0}</div>
+              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">Total de Leads (Mês)</p>
+            </CardContent>
+          </Card>
+          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-visitas">
+            <CardContent className="p-4 lg:p-5">
+              <div className="p-2 lg:p-2.5 rounded-xl bg-amber-50 w-fit mb-2 lg:mb-3">
+                <Eye className="w-4 h-4 lg:w-5 lg:h-5 text-amber-600" strokeWidth={1.8} />
+              </div>
+              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : kpis.visitas || 0}</div>
+              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">Visitas Realizadas</p>
+            </CardContent>
+          </Card>
+          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-tempo">
+            <CardContent className="p-4 lg:p-5">
+              <div className="p-2 lg:p-2.5 rounded-xl bg-purple-50 w-fit mb-2 lg:mb-3">
+                <Clock className="w-4 h-4 lg:w-5 lg:h-5 text-purple-600" strokeWidth={1.8} />
+              </div>
+              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : `${kpis.tempo_medio || 0}`}</div>
+              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">Tempo Médio (dias)</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Charts Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+          {/* Monthly Evolution */}
+          <Card className="border border-slate-200 shadow-sm" data-testid="evolution-chart">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-slate-900">Evolução Mensal</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ResponsiveContainer width="100%" height={260}>
+                <LineChart data={evolution}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  <Line type="monotone" dataKey="leads" stroke="#3B82F6" strokeWidth={2.5} name="Leads" dot={{ r: 4 }} />
+                  <Line type="monotone" dataKey="fechamentos" stroke="#10B981" strokeWidth={2.5} name="Fechamentos" dot={{ r: 4 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          {/* Funnel Distribution */}
+          <Card className="border border-slate-200 shadow-sm" data-testid="funnel-chart">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-slate-900">Distribuição no Funil</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {funnelData.length === 0 ? (
+                <div className="text-center py-12 text-sm text-slate-400">Sem dados para exibir</div>
+              ) : (
+                <>
+                  <ResponsiveContainer width="100%" height={200}>
+                    <PieChart>
+                      <Pie data={funnelData} cx="50%" cy="50%" innerRadius={55} outerRadius={85} dataKey="value" strokeWidth={3} stroke="#fff">
+                        {funnelData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                      </Pie>
+                      <Tooltip contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 mt-2">
+                    {funnelData.map(item => (
+                      <div key={item.name} className="flex items-center gap-1.5">
+                        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                        <span className="text-[11px] text-slate-600">{item.name} ({item.value})</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Performance Table (DONO/GERENTE only) */}
+        {!isCorretor && (
+          <Card className="border border-slate-200 shadow-sm" data-testid="performance-table">
+            <CardHeader className="pb-0">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-blue-600" />
+                <CardTitle className="text-base font-semibold text-slate-900">Performance por Corretor</CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-4">
+              {perfData.length === 0 ? (
+                <div className="text-center py-8 text-sm text-slate-500">Nenhum dado de performance disponível</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[550px]">
+                    <thead>
+                      <tr className="border-b border-slate-200">
+                        <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Corretor</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Leads</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Visitas</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Fechamentos</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Taxa</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Tempo Médio</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {perfData.map((row, idx) => (
+                        <tr key={row.broker_id || idx} className="border-b border-slate-100 hover:bg-slate-50 transition-colors" data-testid={`perf-row-${idx}`}>
+                          <td className="py-3.5 px-4 text-sm font-semibold text-slate-900">{row.name}</td>
+                          <td className="py-3.5 px-4 text-sm text-center text-slate-700">{row.leads}</td>
+                          <td className="py-3.5 px-4 text-sm text-center text-slate-700">{row.visitas}</td>
+                          <td className="py-3.5 px-4 text-sm text-center font-semibold text-emerald-600">{row.fechamentos}</td>
+                          <td className="py-3.5 px-4 text-sm text-center font-bold text-slate-900">{row.taxa_conversao}%</td>
+                          <td className="py-3.5 px-4 text-sm text-center text-slate-600">{row.tempo_medio}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Corretor individual view */}
+        {isCorretor && (
+          <Card className="border border-slate-200 shadow-sm">
+            <CardContent className="p-6 text-center">
+              <p className="text-sm text-slate-600">Seus dados individuais estão refletidos nos KPIs e gráficos acima.</p>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </Layout>
   );

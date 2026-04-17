@@ -188,6 +188,72 @@ class ImobCRMAPITester:
             return response
         return []
 
+    def test_reports_dashboard_api(self):
+        """Test reports dashboard API (Relatório Geral)"""
+        success, response = self.run_test(
+            "Reports Dashboard API",
+            "GET",
+            "reports/dashboard",
+            200,
+            token=self.admin_token
+        )
+        if success:
+            print(f"✅ Dashboard data structure:")
+            print(f"   - KPIs: {list(response.get('kpis', {}).keys())}")
+            print(f"   - Funnel stages: {len(response.get('funnel', {}))}")
+            print(f"   - Monthly evolution: {len(response.get('monthly_evolution', []))} months")
+            print(f"   - Brokers list: {len(response.get('brokers_list', []))} brokers")
+            print(f"   - Comparison: {response.get('comparison', {})}")
+            return response
+        return None
+
+    def test_reports_dashboard_with_filters(self):
+        """Test reports dashboard API with filters"""
+        # Test with month/year filter
+        success, response = self.run_test(
+            "Reports Dashboard with Month Filter",
+            "GET",
+            "reports/dashboard?month=4&year=2024",
+            200,
+            token=self.admin_token
+        )
+        if success:
+            print(f"✅ Dashboard with filters - Month: {response.get('month')}, Year: {response.get('year')}")
+            return response
+        return None
+
+    def test_reports_performance_api(self):
+        """Test reports performance API"""
+        success, response = self.run_test(
+            "Reports Performance API",
+            "GET",
+            "reports/performance",
+            200,
+            token=self.admin_token
+        )
+        if success:
+            print(f"✅ Performance data: {len(response)} brokers")
+            for broker in response[:3]:  # Show first 3 brokers
+                print(f"   - {broker.get('name')}: {broker.get('leads')} leads, {broker.get('fechamentos')} fechamentos, {broker.get('taxa_conversao')}% taxa")
+            return response
+        return []
+
+    def test_reports_dashboard_corretor_access(self):
+        """Test reports dashboard API with corretor token (should have limited access)"""
+        success, response = self.run_test(
+            "Reports Dashboard API (Corretor)",
+            "GET",
+            "reports/dashboard",
+            200,
+            token=self.corretor_token
+        )
+        if success:
+            print(f"✅ Corretor dashboard access:")
+            print(f"   - KPIs: {list(response.get('kpis', {}).keys())}")
+            print(f"   - Brokers list: {len(response.get('brokers_list', []))} brokers (should be 0 for corretor)")
+            return response
+        return None
+
 def main():
     print("🚀 Starting ImobCRM API Tests...")
     print("=" * 50)
@@ -210,6 +276,13 @@ def main():
     ranking = tester.test_ranking_api()
     commissions = tester.test_commissions_api()
     users = tester.test_users_api()
+    
+    # Test NEW Reports Dashboard APIs (Relatório Geral)
+    print("\n📊 Testing Relatório Geral APIs...")
+    dashboard = tester.test_reports_dashboard_api()
+    dashboard_filtered = tester.test_reports_dashboard_with_filters()
+    performance = tester.test_reports_performance_api()
+    dashboard_corretor = tester.test_reports_dashboard_corretor_access()
     
     # Test Coach IA (may take longer)
     print("\n🤖 Testing Coach IA (this may take a few seconds)...")
@@ -242,6 +315,32 @@ def main():
         print("✅ Coach IA integration working")
     else:
         print("⚠️  Coach IA may have issues")
+
+    # Validate NEW Reports Dashboard functionality
+    print("\n📊 Relatório Geral Validation:")
+    if dashboard:
+        kpis = dashboard.get('kpis', {})
+        print(f"✅ KPIs structure: Taxa: {kpis.get('taxa_conversao')}%, Leads: {kpis.get('total_leads')}, Visitas: {kpis.get('visitas')}, Tempo: {kpis.get('tempo_medio')} dias")
+        
+        funnel = dashboard.get('funnel', {})
+        print(f"✅ Funnel data: {len(funnel)} stages with counts")
+        
+        evolution = dashboard.get('monthly_evolution', [])
+        print(f"✅ Monthly evolution: {len(evolution)} months of data")
+        
+        comparison = dashboard.get('comparison', {})
+        diff = comparison.get('diff', 0)
+        print(f"✅ Comparison: {diff} difference vs previous month")
+        
+        brokers_list = dashboard.get('brokers_list', [])
+        print(f"✅ Brokers list: {len(brokers_list)} brokers available for filter")
+    
+    if performance:
+        print(f"✅ Performance table: {len(performance)} brokers with detailed metrics")
+    
+    if dashboard_corretor:
+        corretor_brokers = dashboard_corretor.get('brokers_list', [])
+        print(f"✅ Corretor access control: {len(corretor_brokers)} brokers visible (should be 0)")
 
     return 0 if tester.tests_passed == tester.tests_run else 1
 

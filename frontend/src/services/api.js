@@ -100,6 +100,14 @@ export const imoveisAPI = {
 
 export const reportsAPI = {
   performance: () => api.get('/reports/performance'),
+  dashboard: (month, year, brokerId) => {
+    const p = new URLSearchParams();
+    if (month) p.append('month', month);
+    if (year) p.append('year', year);
+    if (brokerId) p.append('broker_id', brokerId);
+    const qs = p.toString();
+    return api.get(`/reports/dashboard${qs ? '?' + qs : ''}`);
+  },
 };
 
 export const usersAPI = {

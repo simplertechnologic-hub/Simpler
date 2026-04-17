@@ -1,0 +1,52 @@
+{
+  "summary": "Completed comprehensive testing of Relatório Geral implementation. Backend APIs working perfectly with proper hierarchy access control. Frontend DONO access fully functional with all required components. Critical issue: CORRETOR role completely blocked from accessing Relatórios page (both menu and direct URL), contradicting requirements that specify CORRETOR should see KPIs and charts but not Performance table. Mobile responsive design working excellently with 2x2 KPI grid layout.",
+  "backend_issues": {},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "CORRETOR access to Relatórios page",
+        "issue": "CORRETOR role completely blocked from accessing Relatórios page - menu item not visible and direct URL redirects to dashboard",
+        "expected_behavior": "CORRETOR should access Relatórios page with KPIs and charts visible but Performance table hidden",
+        "current_behavior": "Complete access restriction for CORRETOR role",
+        "affected_selectors": ["Relatórios menu item", "/relatorios route"],
+        "fix_priority": "CRITICAL"
+      }
+    ],
+    "design_issues": []
+  },
+  "passed_tests": [
+    "Backend /api/reports/dashboard returns correct data structure with all required fields",
+    "Backend API supports month/year filtering correctly",
+    "Backend API supports broker_id filtering for DONO/GERENTE roles",
+    "Backend access control: CORRETOR gets empty brokers_list, DONO gets all brokers",
+    "Backend /api/reports/performance returns broker performance data with proper hierarchy filtering",
+    "DONO login and navigation to Relatórios page works perfectly",
+    "Relatórios page title 'Relatório Geral' and subtitle display correctly",
+    "All 4 KPI cards display with correct values: Taxa de Conversão (9.1%), Total Leads (11), Visitas (2), Tempo Médio (12 dias)",
+    "Month navigation arrows work correctly (prev/next month)",
+    "Broker filter dropdown shows 4 options (Todos os Corretores + 3 brokers)",
+    "Comparison badge displays '+6 vs mês anterior' correctly",
+    "Evolução Mensal line chart displays with Leads and Fechamentos lines",
+    "Distribuição no Funil donut chart shows pipeline stages with proper colors and legend",
+    "Performance por Corretor table displays for DONO with all required columns: Corretor, Leads, Visitas, Fechamentos, Taxa, Tempo Médio",
+    "Performance table shows 3 broker rows with correct data",
+    "Month navigation functionality changes data correctly",
+    "Broker filter selection and reset functionality works",
+    "Mobile responsive design: KPIs display in 2x2 grid layout on mobile (390px width)",
+    "Mobile navigation to Relatórios page works via hamburger menu",
+    "Mobile charts and filters are properly responsive",
+    "All components render without JavaScript errors"
+  ],
+  "test_report_links": ["/app/backend_test.py"],
+  "success_percentage": {
+    "backend": "100%",
+    "frontend_dono": "100%", 
+    "frontend_corretor": "0%",
+    "mobile_responsive": "100%"
+  },
+  "updated_files": ["/app/backend_test.py"],
+  "action_item_for_main_agent": "CRITICAL: Fix CORRETOR access to Relatórios page. Currently CORRETOR role is completely blocked from accessing the page (menu item hidden + route protection). Requirements specify CORRETOR should see KPIs and charts but NOT the Performance table. Need to: 1) Add Relatórios menu item for CORRETOR role, 2) Remove route protection for CORRETOR on /relatorios, 3) Verify Performance table remains hidden for CORRETOR (this part is already implemented correctly in the component).",
+  "should_call_test_agent_after_fix": "true",
+  "should_main_agent_test_itself": "false"
+}

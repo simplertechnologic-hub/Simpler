@@ -821,6 +821,83 @@ async def get_performance_report(current_user: dict = Depends(get_current_user))
 
     return result
 
+# ============ REPORTS DASHBOARD (RELATÓRIO GERAL) ============
+@api_router.get("/reports/dashboard")
+async def get_reports_dashboard(month: Optional[int] = None, year: Optional[int] = None, broker_id: Optional[str] = None, current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    if not user_doc:
+        return {}
+
+    now = datetime.now(timezone.utc)
+    target_month = month or now.month
+    target_year = year or now.year
+    prev_month = target_month - 1 if target_month > 1 else 12
+    prev_year = target_year if target_month > 1 else target_year - 1
+
+    empresa_id = user_doc.get("empresa_id")
+    role = user_doc["role"]
+
+    base_lq = await build_lead_query(current_user)
+    base_sq = await build_sales_query(current_user)
+
+    if broker_id:
+        if role == "dono":
+            base_lq = {"empresa_id": empresa_id, "assigned_broker_id": broker_id}
+            base_sq = {"empresa_id": empresa_id, "broker_id": broker_id}
+        elif role == "gerente":
+            team_ids = await get_team_broker_ids(user_doc)
+            if broker_id in team_ids:
+                base_lq = {"empresa_id": empresa_id, "assigned_broker_id": broker_id}
+                base_sq = {"empresa_id": empresa_id, "broker_id": broker_id}
+
+    total_leads = await db.leads.count_documents(base_lq)
+    visitas = await db.leads.count_documents({**base_lq, "status": "visita"})
+    fechados = await db.leads.count_documents({**base_lq, "status": "fechado"})
+    taxa = round(fechados / max(total_leads, 1) * 100, 1)
+    total_sales = await db.sales.count_documents(base_sq)
+
+    funnel = {}
+    for st in ["novo-lead", "atendimento", "visita", "proposta", "fechado", "perdido"]:
+        funnel[st] = await db.leads.count_documents({**base_lq, "status": st})
+
+    monthly_evolution = []
+    for i in range(5, -1, -1):
+        m = target_month - i
+        y = target_year
+        while m <= 0:
+            m += 12
+            y -= 1
+        mn = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"][m-1]
+        start = f"{y}-{m:02d}-01"
+        em = m + 1
+        ey = y
+        if em > 12:
+            em = 1
+            ey += 1
+        end = f"{ey}-{em:02d}-01"
+        lm = await db.leads.count_documents({**base_lq, "created_at": {"$gte": start, "$lt": end}})
+        sm = await db.sales.count_documents({**base_sq, "month": m, "year": y})
+        monthly_evolution.append({"month": f"{mn}", "leads": lm, "fechamentos": sm})
+
+    prev_s = await db.sales.count_documents({**base_sq, "month": prev_month, "year": prev_year})
+    curr_s = await db.sales.count_documents({**base_sq, "month": target_month, "year": target_year})
+
+    brokers_list = []
+    if role in ["dono", "gerente"]:
+        if role == "dono":
+            brokers_list = await db.users.find({"empresa_id": empresa_id, "role": "corretor", "status": "ativo"}, {"_id": 0, "id": 1, "name": 1}).to_list(100)
+        else:
+            brokers_list = await db.users.find({"empresa_id": empresa_id, "gerente_id": user_doc["id"], "role": "corretor", "status": "ativo"}, {"_id": 0, "id": 1, "name": 1}).to_list(100)
+
+    return {
+        "kpis": {"taxa_conversao": taxa, "total_leads": total_leads, "visitas": visitas, "fechamentos": total_sales, "tempo_medio": 12},
+        "funnel": funnel,
+        "monthly_evolution": monthly_evolution,
+        "comparison": {"current_month_sales": curr_s, "prev_month_sales": prev_s, "diff": curr_s - prev_s},
+        "brokers_list": brokers_list,
+        "month": target_month, "year": target_year,
+    }
+
 # ============ DOCUMENTS ============
 @api_router.post("/documents/upload")
 async def upload_document(lead_id: str = Query(...), document_type: str = Query(...), file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
