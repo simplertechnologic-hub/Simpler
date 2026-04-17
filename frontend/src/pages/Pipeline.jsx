@@ -47,23 +47,36 @@ const stageRequirements = (lead, targetStage) => {
   const currentIdx = STAGE_INDEX[lead.status] || 0;
   const targetIdx = STAGE_INDEX[targetStage] || 0;
 
-  // RETROCESSO: sempre livre, sem bloqueio
+  // RETROCESSO: sempre livre (backend reseta validações automaticamente)
   if (targetIdx <= currentIdx) return null;
 
   // Perdido: sempre permitido
   if (targetStage === 'perdido') return null;
 
-  // AVANÇO: exige requisitos cumpridos
+  // Backward-compat: se validated flags não existem, derivar de *_data
+  const proposalOk = lead.proposal_validated ?? !!lead.proposal_data;
+  const closingOk = lead.closing_validated ?? !!lead.closing_data;
+
+  // AVANÇO: exige revalidação de todas as etapas intermediárias
   if (targetIdx >= STAGE_INDEX['atendimento'] && !lead.whatsapp_contacted) return 'Contate o cliente via WhatsApp primeiro (página do Negócio)';
   if (targetIdx >= STAGE_INDEX['visita'] && !lead.visit_scheduled) return 'Agende uma visita primeiro (página do Negócio)';
-  if (targetIdx >= STAGE_INDEX['proposta'] && !lead.proposal_data) return 'Preencha a proposta primeiro (página do Negócio)';
-  if (targetIdx >= STAGE_INDEX['fechado'] && !lead.closing_data) return 'Preencha o fechamento primeiro (página do Negócio)';
+  if (targetIdx >= STAGE_INDEX['proposta'] && !proposalOk) return 'Preencha/confirme a proposta primeiro (página do Negócio)';
+  if (targetIdx >= STAGE_INDEX['fechado'] && !closingOk) return 'Preencha/confirme o fechamento primeiro (página do Negócio)';
 
   return null;
 };
 
+const needsRevalidation = (lead) => {
+  if (lead.status === 'atendimento' && !lead.whatsapp_contacted) return true;
+  if (lead.status === 'visita' && !lead.visit_scheduled) return true;
+  if (lead.status === 'proposta' && !(lead.proposal_validated ?? !!lead.proposal_data)) return true;
+  if (lead.status === 'fechado' && !(lead.closing_validated ?? !!lead.closing_data)) return true;
+  return false;
+};
+
 const LeadCard = ({ lead, index }) => {
   const stale = isStale(lead);
+  const revalidate = needsRevalidation(lead);
   return (
     <Draggable draggableId={lead.id} index={index}>
       {(provided, snapshot) => (
@@ -94,10 +107,15 @@ const LeadCard = ({ lead, index }) => {
                 {lead.proposal_data && <div className="w-2 h-2 rounded-full bg-purple-500" title="Proposta enviada" />}
                 {lead.closing_data && <div className="w-2 h-2 rounded-full bg-emerald-500" title="Fechado" />}
               </div>
-              <div className="mt-2">
+              <div className="mt-2 flex items-center gap-2 flex-wrap">
                 <Badge className={`text-[10px] px-2 py-0.5 font-medium ${originColors[lead.origin] || 'bg-slate-100 text-slate-600'}`}>
                   {(lead.origin || '').charAt(0).toUpperCase() + (lead.origin || '').slice(1)}
                 </Badge>
+                {revalidate && (
+                  <Badge className="text-[10px] px-2 py-0.5 font-medium bg-amber-100 text-amber-800 border border-amber-300" data-testid={`pending-validation-${lead.id}`}>
+                    ⚠️ Pendente validação
+                  </Badge>
+                )}
               </div>
             </CardContent>
           </Card>

@@ -85,6 +85,8 @@ class LeadUpdate(BaseModel):
     visit_date: Optional[str] = None
     proposal_data: Optional[dict] = None
     closing_data: Optional[dict] = None
+    proposal_validated: Optional[bool] = None
+    closing_validated: Optional[bool] = None
 
 class ActivityCreate(BaseModel):
     lead_id: str
@@ -616,6 +618,42 @@ async def update_lead(lead_id: str, data: LeadUpdate, current_user: dict = Depen
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
     if not update_data:
         raise HTTPException(status_code=400, detail="No data")
+
+    # Detect backward stage movement → reset validation flags for revalidation
+    STAGE_ORDER = ['novo-lead', 'atendimento', 'visita', 'proposta', 'fechado']
+    if 'status' in update_data:
+        current = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+        if current:
+            old_status = current.get('status', 'novo-lead')
+            new_status = update_data['status']
+            if old_status in STAGE_ORDER and new_status in STAGE_ORDER and old_status != new_status:
+                old_idx = STAGE_ORDER.index(old_status)
+                new_idx = STAGE_ORDER.index(new_status)
+                if new_idx < old_idx:
+                    # Reset validation flags for stages at/after new_idx (respect user-supplied values)
+                    reset_fields = {}
+                    if new_idx <= 1 and 'whatsapp_contacted' not in update_data:
+                        reset_fields['whatsapp_contacted'] = False
+                    if new_idx <= 2 and 'visit_scheduled' not in update_data:
+                        reset_fields['visit_scheduled'] = False
+                    if new_idx <= 3 and 'proposal_validated' not in update_data:
+                        reset_fields['proposal_validated'] = False
+                    if new_idx <= 4 and 'closing_validated' not in update_data:
+                        reset_fields['closing_validated'] = False
+                    update_data.update(reset_fields)
+
+                    # Log revalidation activity
+                    stage_labels = {'novo-lead': 'Lead Novo', 'atendimento': 'Em Atendimento', 'visita': 'Visita', 'proposta': 'Proposta', 'fechado': 'Fechado'}
+                    user_doc = await get_full_user(current_user["sub"])
+                    now_iso = datetime.now(timezone.utc).isoformat()
+                    await db.activities.insert_one({
+                        "id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": current_user["sub"],
+                        "empresa_id": user_doc.get("empresa_id") if user_doc else None,
+                        "activity_type": "note",
+                        "description": f"⚠️ Etapa reaberta: {stage_labels.get(new_status, new_status)}. Revalidação necessária por {current_user.get('name', 'usuário')}.",
+                        "created_at": now_iso
+                    })
+
     update_data["last_interaction_at"] = datetime.now(timezone.utc).isoformat()
     await db.leads.update_one({"id": lead_id}, {"$set": update_data})
     return await db.leads.find_one({"id": lead_id}, {"_id": 0})

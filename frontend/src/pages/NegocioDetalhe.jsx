@@ -39,6 +39,13 @@ const NegocioDetalhe = ({ user, onLogout }) => {
       const [lr, ar] = await Promise.all([leadsAPI.get(id), activitiesAPI.getByLead(id)]);
       setLead(lr.data);
       setActivities(ar.data);
+      // Prefill proposal/closing forms with existing data (for revalidation)
+      if (lr.data?.proposal_data) {
+        setProposal(prev => ({ ...prev, ...lr.data.proposal_data }));
+      }
+      if (lr.data?.closing_data) {
+        setClosing(prev => ({ ...prev, ...lr.data.closing_data }));
+      }
     } catch (e) { console.error(e); }
   };
 
@@ -57,9 +64,12 @@ const NegocioDetalhe = ({ user, onLogout }) => {
   // GAMIFICATION: WhatsApp contact
   const handleWhatsAppContact = async () => {
     try {
-      await leadsAPI.update(id, { whatsapp_contacted: true, status: 'atendimento' });
-      await activitiesAPI.create({ lead_id: id, activity_type: 'whatsapp', description: 'Contato via WhatsApp realizado' });
-      toast.success('WhatsApp enviado! Etapa "Em Atendimento" desbloqueada!');
+      const updates = { whatsapp_contacted: true };
+      // Only advance status forward; don't force backward
+      if (lead.status === 'novo-lead') updates.status = 'atendimento';
+      await leadsAPI.update(id, updates);
+      await activitiesAPI.create({ lead_id: id, activity_type: 'whatsapp', description: 'Contato via WhatsApp realizado (validação da etapa Em Atendimento)' });
+      toast.success('WhatsApp registrado! Etapa "Em Atendimento" validada!');
       reload();
     } catch (e) { toast.error('Erro'); }
   };
@@ -67,9 +77,11 @@ const NegocioDetalhe = ({ user, onLogout }) => {
   // GAMIFICATION: Schedule visit
   const handleScheduleVisit = async () => {
     try {
-      await leadsAPI.update(id, { visit_scheduled: true, visit_date: new Date().toISOString(), status: 'visita' });
-      await activitiesAPI.create({ lead_id: id, activity_type: 'visit', description: 'Visita agendada' });
-      toast.success('Visita agendada! Etapa "Visita" desbloqueada!');
+      const updates = { visit_scheduled: true, visit_date: new Date().toISOString() };
+      if (STAGES.indexOf(lead.status) < STAGES.indexOf('visita')) updates.status = 'visita';
+      await leadsAPI.update(id, updates);
+      await activitiesAPI.create({ lead_id: id, activity_type: 'visit', description: 'Visita agendada (validação da etapa Visita)' });
+      toast.success('Visita agendada! Etapa "Visita" validada!');
       reload();
     } catch (e) { toast.error('Erro'); }
   };
@@ -78,10 +90,12 @@ const NegocioDetalhe = ({ user, onLogout }) => {
   const handleProposal = async () => {
     if (!proposal.date || !proposal.entry_value) { toast.error('Preencha data e valor de entrada'); return; }
     try {
-      await leadsAPI.update(id, { proposal_data: proposal, status: 'proposta' });
-      await activitiesAPI.create({ lead_id: id, activity_type: 'proposal', description: `Proposta enviada: R$ ${proposal.entry_value} (${proposal.type})` });
+      const updates = { proposal_data: proposal, proposal_validated: true };
+      if (STAGES.indexOf(lead.status) < STAGES.indexOf('proposta')) updates.status = 'proposta';
+      await leadsAPI.update(id, updates);
+      await activitiesAPI.create({ lead_id: id, activity_type: 'proposal', description: `Proposta registrada: R$ ${proposal.entry_value} (${proposal.type}) — etapa validada` });
       setProposalOpen(false);
-      toast.success('Proposta registrada! Etapa "Proposta" desbloqueada!');
+      toast.success('Proposta registrada! Etapa "Proposta" validada!');
       reload();
     } catch (e) { toast.error('Erro'); }
   };
@@ -90,14 +104,14 @@ const NegocioDetalhe = ({ user, onLogout }) => {
   const handleClosing = async () => {
     if (!closing.property_name || !closing.vgv || !closing.commission_rate) { toast.error('Preencha empreendimento, VGV e taxa'); return; }
     try {
-      await leadsAPI.update(id, { closing_data: closing, status: 'fechado' });
+      await leadsAPI.update(id, { closing_data: closing, closing_validated: true, status: 'fechado' });
       await salesAPI.create({
         lead_id: id, property_name: closing.property_name, vgv: parseFloat(closing.vgv),
         commission_rate: parseFloat(closing.commission_rate), region: closing.region,
         developer: closing.developer, client_name: lead.name, broker_name: user?.name,
         signature_date: closing.signature_date, commission_receive_date: closing.commission_receive_date,
       });
-      await activitiesAPI.create({ lead_id: id, activity_type: 'closing', description: `Venda fechada! VGV: R$ ${parseFloat(closing.vgv).toLocaleString('pt-BR')}` });
+      await activitiesAPI.create({ lead_id: id, activity_type: 'closing', description: `Venda fechada! VGV: R$ ${parseFloat(closing.vgv).toLocaleString('pt-BR')} — etapa validada` });
       setClosingOpen(false);
       toast.success('Venda fechada com sucesso!');
       confetti({ particleCount: 200, spread: 100, origin: { y: 0.6 }, colors: ['#3B82F6', '#10B981', '#F59E0B'] });
@@ -121,6 +135,17 @@ const NegocioDetalhe = ({ user, onLogout }) => {
 
   const currentIdx = STAGES.indexOf(lead.status);
   const daysSince = Math.floor((Date.now() - new Date(lead.created_at || Date.now()).getTime()) / 86400000);
+
+  // Derived validation flags (with backward-compat)
+  const proposalOk = lead.proposal_validated ?? !!lead.proposal_data;
+  const closingOk = lead.closing_validated ?? !!lead.closing_data;
+
+  // Current-stage revalidation check
+  const currentStageNeedsRevalidation =
+    (lead.status === 'atendimento' && !lead.whatsapp_contacted) ||
+    (lead.status === 'visita' && !lead.visit_scheduled) ||
+    (lead.status === 'proposta' && !proposalOk) ||
+    (lead.status === 'fechado' && !closingOk);
 
   return (
     <Layout user={user} onLogout={onLogout}>
@@ -167,6 +192,11 @@ const NegocioDetalhe = ({ user, onLogout }) => {
             <span className="text-sm text-blue-800 font-medium">Relacionamento: {daysSince} dia(s)</span>
           </div>
           <Badge className={`${STAGE_COLORS[lead.status]?.replace('bg-', 'bg-').replace('500', '100')} text-slate-800 px-3 py-1`}>{STAGE_LABELS[lead.status]}</Badge>
+          {currentStageNeedsRevalidation && (
+            <div className="px-3 py-2 bg-amber-50 border border-amber-300 rounded-xl flex items-center gap-2" data-testid="revalidation-warning">
+              <span className="text-sm text-amber-800 font-semibold">⚠️ Pendente de validação — conclua novamente as ações desta etapa para avançar</span>
+            </div>
+          )}
         </div>
 
         {/* STAGE CHANGE + ACTION BUTTONS */}
@@ -187,10 +217,14 @@ const NegocioDetalhe = ({ user, onLogout }) => {
                 onClick={async () => {
                   if (stage === 'perdido') { setLossOpen(true); return; }
                   if (stage === 'fechado') { setClosingOpen(true); return; }
-                  // Validate stage requirements
-                  if (stage === 'atendimento' && !lead.whatsapp_contacted) { toast.error('Contate via WhatsApp primeiro'); return; }
-                  if (stage === 'visita' && !lead.visit_scheduled) { toast.error('Agende uma visita primeiro'); return; }
-                  if (stage === 'proposta' && !lead.proposal_data) { toast.error('Preencha a proposta primeiro'); return; }
+                  // Validate stage requirements ONLY for forward moves (STAGES order)
+                  const fromIdx = STAGES.indexOf(lead.status);
+                  const toIdx = STAGES.indexOf(stage);
+                  if (toIdx > fromIdx) {
+                    if (toIdx >= STAGES.indexOf('atendimento') && !lead.whatsapp_contacted) { toast.error('Contate via WhatsApp primeiro'); return; }
+                    if (toIdx >= STAGES.indexOf('visita') && !lead.visit_scheduled) { toast.error('Agende uma visita primeiro'); return; }
+                    if (toIdx >= STAGES.indexOf('proposta') && !proposalOk) { toast.error('Preencha/confirme a proposta primeiro'); return; }
+                  }
                   const fromLabel = STAGE_LABELS[lead.status];
                   const toLabel = STAGE_LABELS[stage];
                   try {
@@ -221,10 +255,12 @@ const NegocioDetalhe = ({ user, onLogout }) => {
               <Calendar className="w-4 h-4" /> Agendar Visita
             </Button>
           )}
-          {!lead.proposal_data && (
+          {!proposalOk && (
             <Dialog open={proposalOpen} onOpenChange={setProposalOpen}>
               <DialogTrigger asChild>
-                <Button className="bg-purple-600 hover:bg-purple-700 text-white gap-2" data-testid="proposal-action"><Send className="w-4 h-4" /> Enviar Proposta</Button>
+                <Button className="bg-purple-600 hover:bg-purple-700 text-white gap-2" data-testid="proposal-action">
+                  <Send className="w-4 h-4" /> {lead.proposal_data ? 'Confirmar Proposta' : 'Enviar Proposta'}
+                </Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader><DialogTitle>Proposta</DialogTitle></DialogHeader>
@@ -246,10 +282,12 @@ const NegocioDetalhe = ({ user, onLogout }) => {
               </DialogContent>
             </Dialog>
           )}
-          {!lead.closing_data && (
+          {!closingOk && (
             <Dialog open={closingOpen} onOpenChange={setClosingOpen}>
               <DialogTrigger asChild>
-                <Button className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2" data-testid="closing-action"><CheckCircle className="w-4 h-4" /> Fechamento</Button>
+                <Button className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2" data-testid="closing-action">
+                  <CheckCircle className="w-4 h-4" /> {lead.closing_data ? 'Confirmar Fechamento' : 'Fechamento'}
+                </Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader><DialogTitle>Fechamento de Venda</DialogTitle></DialogHeader>
@@ -319,7 +357,7 @@ const NegocioDetalhe = ({ user, onLogout }) => {
                 <div className="pt-2 space-y-1.5">
                   <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Progresso</p>
                   {['WhatsApp', 'Visita', 'Proposta', 'Fechamento'].map((step, i) => {
-                    const done = [lead.whatsapp_contacted, lead.visit_scheduled, !!lead.proposal_data, !!lead.closing_data][i];
+                    const done = [lead.whatsapp_contacted, lead.visit_scheduled, proposalOk, closingOk][i];
                     return (
                       <div key={step} className="flex items-center gap-2">
                         {done ? <CheckCircle className="w-4 h-4 text-emerald-500" /> : <Lock className="w-4 h-4 text-slate-300" />}
