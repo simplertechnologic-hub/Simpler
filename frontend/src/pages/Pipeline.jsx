@@ -44,19 +44,21 @@ const isStale = (lead) => {
 const STAGE_INDEX = { 'novo-lead': 0, 'atendimento': 1, 'visita': 2, 'proposta': 3, 'fechado': 4, 'perdido': 5 };
 
 const stageRequirements = (lead, targetStage) => {
-  // Perdido: always allowed
+  const currentIdx = STAGE_INDEX[lead.status] || 0;
+  const targetIdx = STAGE_INDEX[targetStage] || 0;
+
+  // RETROCESSO: sempre livre, sem bloqueio
+  if (targetIdx <= currentIdx) return null;
+
+  // Perdido: sempre permitido
   if (targetStage === 'perdido') return null;
-  // Lead Novo: always allowed (going back to start)
-  if (targetStage === 'novo-lead') return null;
 
-  // If the requirement for the target stage was ALREADY fulfilled, allow freely (going back)
-  // Only block if the requirement was NEVER fulfilled
-  if (targetStage === 'atendimento' && !lead.whatsapp_contacted) return 'Contate o cliente via WhatsApp primeiro (página do Negócio)';
-  if (targetStage === 'visita' && !lead.visit_scheduled) return 'Agende uma visita primeiro (página do Negócio)';
-  if (targetStage === 'proposta' && !lead.proposal_data) return 'Preencha a proposta primeiro (página do Negócio)';
-  if (targetStage === 'fechado' && !lead.closing_data) return 'Preencha o fechamento primeiro (página do Negócio)';
+  // AVANÇO: exige requisitos cumpridos
+  if (targetIdx >= STAGE_INDEX['atendimento'] && !lead.whatsapp_contacted) return 'Contate o cliente via WhatsApp primeiro (página do Negócio)';
+  if (targetIdx >= STAGE_INDEX['visita'] && !lead.visit_scheduled) return 'Agende uma visita primeiro (página do Negócio)';
+  if (targetIdx >= STAGE_INDEX['proposta'] && !lead.proposal_data) return 'Preencha a proposta primeiro (página do Negócio)';
+  if (targetIdx >= STAGE_INDEX['fechado'] && !lead.closing_data) return 'Preencha o fechamento primeiro (página do Negócio)';
 
-  // Requirement already fulfilled = free movement
   return null;
 };
 
