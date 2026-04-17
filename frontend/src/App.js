@@ -55,7 +55,7 @@ function App() {
           <Route path="/negocios/:id" element={<ProtectedRoute><NegocioDetalhe user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/documentos" element={<ProtectedRoute><Documentos user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/imoveis" element={<ProtectedRoute><Imoveis user={user} onLogout={handleLogout} /></ProtectedRoute>} />
-          <Route path="/relatorios" element={<ProtectedRoute roles={['dono', 'gerente']}><Relatorios user={user} onLogout={handleLogout} /></ProtectedRoute>} />
+          <Route path="/relatorios" element={<ProtectedRoute><Relatorios user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/ranking" element={<ProtectedRoute><Ranking user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/comissoes" element={<ProtectedRoute><Comissoes user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/coach" element={<ProtectedRoute><CoachIA user={user} onLogout={handleLogout} /></ProtectedRoute>} />

@@ -15,7 +15,7 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed, onNavClick }) => {
     { path: '/negocios', label: 'Negócios', icon: Handshake, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/documentos', label: 'Documentos', icon: FileText, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/imoveis', label: 'Imóveis', icon: Home, roles: ['dono', 'gerente', 'corretor'] },
-    { path: '/relatorios', label: 'Relatórios', icon: BarChart3, roles: ['dono', 'gerente'] },
+    { path: '/relatorios', label: 'Relatórios', icon: BarChart3, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/ranking', label: 'Ranking', icon: Trophy, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/comissoes', label: 'Comissões', icon: DollarSign, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/coach', label: 'Coach IA', icon: Brain, roles: ['dono', 'gerente', 'corretor'] },
