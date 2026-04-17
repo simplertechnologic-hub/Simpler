@@ -149,19 +149,55 @@ const NegocioDetalhe = ({ user, onLogout }) => {
           <Badge className={`${STAGE_COLORS[lead.status]?.replace('bg-', 'bg-').replace('500', '100')} text-slate-800 px-3 py-1`}>{STAGE_LABELS[lead.status]}</Badge>
         </div>
 
-        {/* GAMIFICATION ACTION BUTTONS */}
+        {/* STAGE CHANGE + ACTION BUTTONS */}
         <div className="flex flex-wrap gap-2 mb-6">
-          {!lead.whatsapp_contacted && lead.status === 'novo-lead' && (
+          {/* Free stage selector */}
+          <div className="flex items-center gap-2 p-2 bg-white rounded-xl border border-slate-200">
+            <span className="text-xs font-medium text-slate-500 pl-1">Mover para:</span>
+            {STAGES.filter(s => s !== lead.status).map(stage => (
+              <Button
+                key={stage}
+                size="sm"
+                variant="outline"
+                className={`h-8 text-xs gap-1 ${
+                  stage === 'fechado' ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50' :
+                  stage === 'perdido' ? 'border-red-300 text-red-700 hover:bg-red-50' :
+                  'border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+                onClick={async () => {
+                  if (stage === 'perdido') { setLossOpen(true); return; }
+                  if (stage === 'fechado') { setClosingOpen(true); return; }
+                  const fromLabel = STAGE_LABELS[lead.status];
+                  const toLabel = STAGE_LABELS[stage];
+                  try {
+                    await leadsAPI.update(id, { status: stage });
+                    await activitiesAPI.create({ lead_id: id, activity_type: 'note', description: `Status alterado de ${fromLabel} para ${toLabel}` });
+                    toast.success(`Movido para ${toLabel}!`);
+                    reload();
+                  } catch (e) { toast.error('Erro ao mover'); }
+                }}
+                data-testid={`move-to-${stage}`}
+              >
+                <div className={`w-2 h-2 rounded-full ${STAGE_COLORS[stage]}`} />
+                {STAGE_LABELS[stage]}
+              </Button>
+            ))}
+          </div>
+        </div>
+
+        {/* Quick action buttons (shortcuts, non-blocking) */}
+        <div className="flex flex-wrap gap-2 mb-6">
+          {!lead.whatsapp_contacted && (
             <Button onClick={handleWhatsAppContact} className="bg-green-600 hover:bg-green-700 text-white gap-2" data-testid="whatsapp-action">
               <MessageCircle className="w-4 h-4" /> Contatar via WhatsApp
             </Button>
           )}
-          {lead.whatsapp_contacted && !lead.visit_scheduled && (
+          {!lead.visit_scheduled && (
             <Button onClick={handleScheduleVisit} className="bg-orange-600 hover:bg-orange-700 text-white gap-2" data-testid="visit-action">
               <Calendar className="w-4 h-4" /> Agendar Visita
             </Button>
           )}
-          {lead.visit_scheduled && !lead.proposal_data && (
+          {!lead.proposal_data && (
             <Dialog open={proposalOpen} onOpenChange={setProposalOpen}>
               <DialogTrigger asChild>
                 <Button className="bg-purple-600 hover:bg-purple-700 text-white gap-2" data-testid="proposal-action"><Send className="w-4 h-4" /> Enviar Proposta</Button>
@@ -186,7 +222,7 @@ const NegocioDetalhe = ({ user, onLogout }) => {
               </DialogContent>
             </Dialog>
           )}
-          {lead.proposal_data && !lead.closing_data && (
+          {!lead.closing_data && (
             <Dialog open={closingOpen} onOpenChange={setClosingOpen}>
               <DialogTrigger asChild>
                 <Button className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2" data-testid="closing-action"><CheckCircle className="w-4 h-4" /> Fechamento</Button>

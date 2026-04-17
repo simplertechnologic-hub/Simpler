@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Phone, Clock, Plus } from 'lucide-react';
-import { leadsAPI, usersAPI } from '@/services/api';
+import { leadsAPI, usersAPI, activitiesAPI } from '@/services/api';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 
@@ -28,16 +28,6 @@ const originColors = {
 };
 
 const STAGE_ORDER = ['novo-lead', 'atendimento', 'visita', 'proposta', 'fechado'];
-
-const canMoveTo = (lead, targetStage) => {
-  if (targetStage === 'perdido') return true;
-  if (targetStage === 'novo-lead') return true;
-  if (targetStage === 'atendimento') return !!lead.whatsapp_contacted;
-  if (targetStage === 'visita') return !!lead.visit_scheduled;
-  if (targetStage === 'proposta') return !!lead.proposal_data;
-  if (targetStage === 'fechado') return !!lead.closing_data;
-  return false;
-};
 
 const fireConfetti = () => {
   confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 }, colors: ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6'] });
@@ -103,6 +93,8 @@ const Pipeline = ({ user, onLogout }) => {
     fetch();
   }, []);
 
+  const STAGE_LABELS_MAP = { 'novo-lead': 'Lead Novo', 'atendimento': 'Em Atendimento', 'visita': 'Visita', 'proposta': 'Proposta', 'fechado': 'Fechado', 'perdido': 'Perdido' };
+
   const handleDragEnd = async (result) => {
     if (!result.destination) return;
     const { destination, draggableId } = result;
@@ -110,25 +102,29 @@ const Pipeline = ({ user, onLogout }) => {
     if (!lead) return;
 
     const targetStage = destination.droppableId;
+    const fromStage = lead.status;
 
-    // Check gamification rules
-    if (!canMoveTo(lead, targetStage)) {
-      const messages = {
-        'atendimento': 'Contate o cliente via WhatsApp primeiro (na página do Negócio)',
-        'visita': 'Agende uma visita primeiro (na página do Negócio)',
-        'proposta': 'Preencha a proposta primeiro (na página do Negócio)',
-        'fechado': 'Preencha o fechamento primeiro (na página do Negócio)',
-      };
-      toast.error(messages[targetStage] || 'Ação necessária antes de mover');
-      return;
-    }
+    // Same stage, no action
+    if (fromStage === targetStage) return;
 
+    // Update locally immediately
     setLeads(prev => prev.map(l => l.id === draggableId ? { ...l, status: targetStage } : l));
 
     try {
+      // Update status on backend (no linear validation)
       await leadsAPI.update(draggableId, { status: targetStage });
+
+      // Register status change in activity history
+      const fromLabel = STAGE_LABELS_MAP[fromStage] || fromStage;
+      const toLabel = STAGE_LABELS_MAP[targetStage] || targetStage;
+      await activitiesAPI.create({
+        lead_id: draggableId,
+        activity_type: 'note',
+        description: `Status alterado de ${fromLabel} para ${toLabel}`
+      });
+
       if (targetStage === 'fechado') fireConfetti();
-      toast.success(targetStage === 'perdido' ? 'Lead movido para Perdidos' : 'Lead movido!');
+      toast.success(targetStage === 'perdido' ? 'Lead movido para Perdidos' : `Lead movido para ${toLabel}!`);
     } catch (e) { console.error(e); }
   };
 
