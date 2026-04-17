@@ -1345,6 +1345,75 @@ async def reset_ranking(current_user: dict = Depends(get_current_user)):
         await db.ranking_archive.insert_one({"id": str(uuid.uuid4()), "month": pm, "year": py, "empresa_id": user_doc["empresa_id"], "sales": prev, "archived_at": now.isoformat()})
     return {"status": "archived", "month": pm, "year": py, "count": len(prev)}
 
+@api_router.post("/admin/migrate-commissions")
+async def migrate_commissions(current_user: dict = Depends(get_current_user)):
+    """One-time (idempotent) migration to reconcile sales/commissions with current rules:
+    1. Delete sales whose lead is NOT 'fechado'
+    2. Recalculate commission_amount for all remaining sales (vgv * rate / 100)
+    3. Backfill closed_by_user_id/closed_at/broker_id/broker_name from lead owner
+    4. Clean legacy flags (tem_comissao, vendido) from leads
+    Scope: runs only within the caller's empresa. Dono only.
+    """
+    user_doc = await get_full_user(current_user["sub"])
+    if not user_doc or user_doc.get("role") != "dono":
+        raise HTTPException(status_code=403, detail="Apenas o Dono pode rodar a migração")
+    empresa_id = user_doc["empresa_id"]
+
+    report = {"deleted_orphan_sales": 0, "recalculated": 0, "backfilled_attribution": 0, "cleaned_legacy_flags": 0}
+
+    # 1 + 2 + 3: iterate sales in this empresa
+    sales = await db.sales.find({"empresa_id": empresa_id}, {"_id": 0}).to_list(100000)
+    lead_ids = list({s.get("lead_id") for s in sales if s.get("lead_id")})
+    leads_by_id = {}
+    if lead_ids:
+        leads = await db.leads.find({"id": {"$in": lead_ids}, "empresa_id": empresa_id}, {"_id": 0}).to_list(100000)
+        leads_by_id = {l["id"]: l for l in leads}
+
+    for s in sales:
+        lead = leads_by_id.get(s.get("lead_id"))
+        # 1) delete sales without a lead OR whose lead status != 'fechado'
+        if not lead or lead.get("status") != "fechado":
+            await db.sales.delete_one({"id": s["id"]})
+            report["deleted_orphan_sales"] += 1
+            continue
+
+        update_fields = {}
+        # 2) recalculate commission from vgv * rate
+        try:
+            expected = float(s.get("vgv", 0) or 0) * float(s.get("commission_rate", 0) or 0) / 100
+        except Exception:
+            expected = 0
+        if round(s.get("commission_amount", 0) or 0, 2) != round(expected, 2):
+            update_fields["commission_amount"] = expected
+            report["recalculated"] += 1
+
+        # 3) backfill attribution if missing
+        if not s.get("closed_by_user_id"):
+            owner_id = lead.get("owner_id") or lead.get("assigned_broker_id") or s.get("broker_id")
+            owner_user = await get_full_user(owner_id) if owner_id else None
+            owner_name = (lead.get("owner_name")
+                          or (owner_user.get("name") if owner_user else None)
+                          or s.get("broker_name", ""))
+            update_fields["closed_by_user_id"] = owner_id
+            update_fields["closed_at"] = s.get("sale_date") or datetime.now(timezone.utc).isoformat()
+            # Also align broker_id/broker_name to owner for correct ranking
+            update_fields["broker_id"] = owner_id
+            update_fields["broker_name"] = owner_name
+            report["backfilled_attribution"] += 1
+
+        if update_fields:
+            await db.sales.update_one({"id": s["id"]}, {"$set": update_fields})
+
+    # 4) clean legacy flags from leads in this empresa
+    legacy_fields = ["tem_comissao", "vendido", "commission", "commission_amount"]
+    cleanup = await db.leads.update_many(
+        {"empresa_id": empresa_id, "$or": [{f: {"$exists": True}} for f in legacy_fields]},
+        {"$unset": {f: "" for f in legacy_fields}}
+    )
+    report["cleaned_legacy_flags"] = cleanup.modified_count
+
+    return {"status": "ok", "empresa_id": empresa_id, "report": report}
+
 @api_router.get("/")
 async def root():
     return {"message": "ImobCRM API"}
