@@ -4,14 +4,15 @@
 - ✅ Relatórios + Responsivo + Hierarquia + Dashboard Inicial
 - ✅ Pipeline Colaborativo (Owner/Follow/Stale/Access Control/Change Owner/Reactivation)
 - ✅ Gamificação + Revalidação
-- ✅ Comissão + Atribuição ao Owner (closed_by_user_id imutável + filtro defensivo)
+- ✅ Comissão + Atribuição ao Owner (closed_by_user_id imutável + filtro defensivo + migração idempotente)
 - ✅ Gestão de Equipe — Menu de Ações (Edit/Delete) em cards
+- ✅ **Dono — Auto-gerenciamento da própria conta (Fev/2026)**:
+  - Kebab menu também aparece no card do Dono (apenas para o próprio Dono logado)
+  - Editar próprios dados: nome, e-mail, telefone (role protegida — não alterável nem pelo Dono)
+  - Excluir conta com AlertDialog específico ("Excluir minha conta?") + auto-logout após 1.2s
+  - Outros usuários continuam bloqueados (403: "Apenas o próprio Dono pode excluir sua conta")
+  - Gerente/Corretor ainda não podem auto-excluir
 - ✅ Coach IA GPT-4o (Emergent LLM Key)
-- ✅ **Migração de Dados de Comissão (Fev/2026)**:
-  - `POST /api/admin/migrate-commissions` — idempotente, dono-only, escopo empresa
-  - 4 ações: deletar sales órfãs (lead ≠ fechado), recalcular comissão, backfill closed_by_user_id/closed_at/broker_id, limpar flags legadas (tem_comissao, vendido, commission, commission_amount em leads)
-  - Executado com sucesso: 7 sales órfãs removidas, 1 atribuição preenchida
-  - 2ª execução confirmou idempotência (0 alterações)
 
 ## Credentials
 - DONO: adm@gmail.com / adm1234

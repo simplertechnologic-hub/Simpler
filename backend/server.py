@@ -607,17 +607,20 @@ async def delete_user(user_id: str, current_user: dict = Depends(get_current_use
         raise HTTPException(status_code=404, detail="User not found")
     if editor["empresa_id"] != target["empresa_id"]:
         raise HTTPException(status_code=403, detail="Access denied")
-    if target["role"] == "dono":
-        raise HTTPException(status_code=403, detail="Não é possível excluir o Dono da imobiliária")
+    is_self = editor["id"] == target["id"]
+    # Dono só pode ser excluído pelo próprio Dono (self-delete = fechar conta)
+    if target["role"] == "dono" and not is_self:
+        raise HTTPException(status_code=403, detail="Apenas o próprio Dono pode excluir sua conta")
     if editor["role"] == "corretor":
         raise HTTPException(status_code=403, detail="Corretor não pode excluir usuários")
     if editor["role"] == "gerente":
         if target["role"] != "corretor" or target.get("gerente_id") != editor["id"]:
             raise HTTPException(status_code=403, detail="Gerente só pode excluir seus próprios corretores")
-    if editor["id"] == target["id"]:
+    # Gerente não pode se auto-excluir via esse fluxo (apenas Dono pode auto-excluir conta)
+    if is_self and editor["role"] != "dono":
         raise HTTPException(status_code=403, detail="Você não pode excluir a si mesmo")
     await db.users.delete_one({"id": user_id})
-    return {"status": "deleted"}
+    return {"status": "deleted", "self_delete": is_self}
 
 
 @api_router.get("/users/gerentes")

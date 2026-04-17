@@ -72,10 +72,15 @@ const Equipe = ({ user, onLogout }) => {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    const isSelfDelete = deleteTarget.id === user?.id;
     try {
       await usersAPI.delete(deleteTarget.id);
-      toast.success('Usuário excluído');
+      toast.success(isSelfDelete ? 'Conta excluída. Você será desconectado.' : 'Usuário excluído');
       setDeleteTarget(null);
+      if (isSelfDelete && onLogout) {
+        setTimeout(() => onLogout(), 1200);
+        return;
+      }
       fetchUsers();
     } catch (e) {
       toast.error(e.response?.data?.detail || 'Erro ao excluir');
@@ -241,9 +246,14 @@ const Equipe = ({ user, onLogout }) => {
             const rc = roleConfig[u.role] || roleConfig.corretor;
             const sc = statusConfig[u.status] || statusConfig.ativo;
             const RoleIcon = rc.icon;
-            // Permissions: dono can edit/delete anyone except himself & other donos; gerente only his corretores
-            const canManage = !isGerente ? isDono && u.role !== 'dono' && u.id !== user?.id
-                                         : (u.role === 'corretor' && u.gerente_id === user?.id);
+            // Permissions:
+            // - Dono on his OWN card: edit + self-delete conta
+            // - Dono on others (non-dono): edit + delete
+            // - Gerente: only his own corretores
+            const isSelf = u.id === user?.id;
+            const canManage = isDono
+              ? (isSelf || u.role !== 'dono')
+              : (u.role === 'corretor' && u.gerente_id === user?.id);
             return (
               <Card key={u.id} className="border border-slate-200 shadow-sm relative group" data-testid={`user-card-${u.id}`}>
                 {canManage && (
@@ -361,9 +371,15 @@ const Equipe = ({ user, onLogout }) => {
         <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
           <AlertDialogContent data-testid="delete-user-dialog">
             <AlertDialogHeader>
-              <AlertDialogTitle>Excluir usuário?</AlertDialogTitle>
+              <AlertDialogTitle>
+                {deleteTarget?.id === user?.id ? 'Excluir minha conta?' : 'Excluir usuário?'}
+              </AlertDialogTitle>
               <AlertDialogDescription>
-                Esta ação é <strong>irreversível</strong>. O usuário <strong>{deleteTarget?.name}</strong> será removido da sua imobiliária.
+                {deleteTarget?.id === user?.id ? (
+                  <>Esta ação é <strong>irreversível</strong>. Sua conta de <strong>Dono</strong> será removida e você será desconectado imediatamente.</>
+                ) : (
+                  <>Esta ação é <strong>irreversível</strong>. O usuário <strong>{deleteTarget?.name}</strong> será removido da sua imobiliária.</>
+                )}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -373,7 +389,7 @@ const Equipe = ({ user, onLogout }) => {
                 className="bg-red-600 hover:bg-red-700 text-white"
                 data-testid="confirm-delete-user"
               >
-                Excluir
+                {deleteTarget?.id === user?.id ? 'Excluir minha conta' : 'Excluir'}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
