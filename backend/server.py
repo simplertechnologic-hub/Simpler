@@ -661,6 +661,22 @@ async def update_lead(lead_id: str, data: LeadUpdate, current_user: dict = Depen
     if 'status' in update_data:
         old_status = current_lead.get('status', 'novo-lead')
         new_status = update_data['status']
+
+        # ★ COMISSÃO — remove sale record when leaving 'fechado' (status-derived commission)
+        if old_status == 'fechado' and new_status != 'fechado':
+            deleted = await db.sales.delete_many({
+                "lead_id": lead_id,
+                "empresa_id": current_lead.get("empresa_id"),
+            })
+            if deleted.deleted_count > 0:
+                await db.activities.insert_one({
+                    "id": str(uuid.uuid4()), "lead_id": lead_id, "broker_id": current_user["sub"],
+                    "empresa_id": user_doc.get("empresa_id") if user_doc else None,
+                    "activity_type": "note",
+                    "description": f"💸 Comissão removida devido à mudança de status ({old_status} → {new_status}) por {current_user.get('name', 'usuário')}.",
+                    "created_at": now_dt.isoformat()
+                })
+
         if old_status in STAGE_ORDER and new_status in STAGE_ORDER and old_status != new_status:
             old_idx = STAGE_ORDER.index(old_status)
             new_idx = STAGE_ORDER.index(new_status)
