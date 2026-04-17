@@ -583,12 +583,41 @@ async def edit_user(user_id: str, data: dict, current_user: dict = Depends(get_c
         raise HTTPException(status_code=403, detail="Gerente só pode editar corretores")
     if editor["role"] == "gerente" and target.get("gerente_id") != editor["id"]:
         raise HTTPException(status_code=403, detail="Não é seu corretor")
+    # Dono só pode mudar role entre gerente/corretor (não pode alterar role do próprio Dono)
     allowed = ["name", "email", "phone", "status"]
+    if editor["role"] == "dono" and target["role"] != "dono":
+        allowed.append("role")
     update = {k: v for k, v in data.items() if k in allowed and v is not None}
+    # Validate role change
+    if "role" in update:
+        if update["role"] not in ("gerente", "corretor"):
+            raise HTTPException(status_code=400, detail="Role deve ser gerente ou corretor")
+        if target["role"] == "dono":
+            raise HTTPException(status_code=403, detail="Não é possível alterar a função do Dono")
     if update:
         await db.users.update_one({"id": user_id}, {"$set": update})
     updated = await db.users.find_one({"id": user_id}, {"_id": 0, "password": 0})
     return updated
+
+@api_router.delete("/users/{user_id}")
+async def delete_user(user_id: str, current_user: dict = Depends(get_current_user)):
+    editor = await get_full_user(current_user["sub"])
+    target = await get_full_user(user_id)
+    if not editor or not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if editor["empresa_id"] != target["empresa_id"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if target["role"] == "dono":
+        raise HTTPException(status_code=403, detail="Não é possível excluir o Dono da imobiliária")
+    if editor["role"] == "corretor":
+        raise HTTPException(status_code=403, detail="Corretor não pode excluir usuários")
+    if editor["role"] == "gerente":
+        if target["role"] != "corretor" or target.get("gerente_id") != editor["id"]:
+            raise HTTPException(status_code=403, detail="Gerente só pode excluir seus próprios corretores")
+    if editor["id"] == target["id"]:
+        raise HTTPException(status_code=403, detail="Você não pode excluir a si mesmo")
+    await db.users.delete_one({"id": user_id})
+    return {"status": "deleted"}
 
 
 @api_router.get("/users/gerentes")

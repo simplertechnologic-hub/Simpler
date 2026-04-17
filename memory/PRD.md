@@ -4,17 +4,23 @@
 - ✅ Relatórios Geral + Filtros + Acesso por hierarquia
 - ✅ Responsivo (mobile/tablet/desktop)
 - ✅ Gamificação com etapas bloqueáveis + Revalidação ao voltar etapa
-- ✅ Pipeline Pipedrive-style + drag-and-drop + Perdidos
-- ✅ Collaborative Pipeline (Owner, Followers, Stale alert, Access Control, Change Owner UI, Reactivation log)
-- ✅ Dashboard Inicial Completo (Funil pirâmide invertida, Weekly real, Feed tempo real, Ranking real)
+- ✅ Pipeline Pipedrive-style + drag-and-drop + Perdidos + Collaborative
+- ✅ Dashboard Inicial Completo (Funil, Weekly real, Feed tempo real, Ranking real)
 - ✅ Coach IA GPT-4o (Emergent LLM Key)
-- ✅ **Comissão + Atribuição de Vendas (Fev/2026)** — versão final:
-  - Sale só existe enquanto lead.status === 'fechado' (delete automático ao sair + filtro defensivo em GET)
-  - Comissão sempre recalculada: `vgv * rate / 100` (sem acumulação, upsert por lead_id)
-  - `broker_id` = **owner_id do lead no momento do fechamento** (não o criador/closer)
-  - `closed_by_user_id` + `closed_at` salvos imutavelmente
-  - Troca de owner pós-venda NÃO afeta atribuição histórica
-  - Filtro defensivo `filter_sales_by_closed_leads` aplicado em `/sales`, `/ranking`, `/commissions`
+- ✅ Comissão + Atribuição ao Owner (closed_by_user_id imutável, filtro defensivo)
+- ✅ **Gestão de Equipe — Menu de Ações em Cards (Fev/2026)**:
+  - Kebab menu overlay (absolute top-right, opacity-0 → hover)
+  - Dropdown: Editar usuário + Excluir usuário (destrutivo vermelho)
+  - Edit Dialog: Nome, E-mail, Telefone, Função (Gerente/Corretor, apenas para Dono)
+  - Delete AlertDialog com confirmação
+  - Regras de negócio:
+    - Dono NÃO pode ser excluído (403)
+    - Dono NÃO pode excluir a si mesmo
+    - Gerente só pode editar/excluir seus corretores
+    - Role do Dono não pode ser alterada
+  - Validação frontend: email regex, campos obrigatórios
+  - Layout 100% preservado (cards sem mudança de tamanho/posição)
+  - Backend: `DELETE /api/users/{id}` + `PUT /api/users/{id}/edit` estendido para role
 
 ## Credentials
 - DONO: adm@gmail.com / adm1234
@@ -28,6 +34,6 @@
 ## Backlog (P2)
 - Exportação PDF dos Relatórios
 - Integração Orulo API
-- Filtros de período no Dashboard (Hoje/7d/30d/Mês)
-- WebSocket real (hoje polling 10s)
-- Auditoria completa de alterações de negócio
+- Filtros de período no Dashboard
+- WebSocket real
+- Auditoria de alterações de negócio

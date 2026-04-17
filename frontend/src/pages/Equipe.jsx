@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { UserPlus, Crown, Users as UsersIcon, User, Check, X, Shield } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { UserPlus, Crown, Users as UsersIcon, User, Check, X, Shield, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { usersAPI } from '@/services/api';
 import axios from 'axios';
@@ -31,9 +33,54 @@ const Equipe = ({ user, onLogout }) => {
   const [loading, setLoading] = useState(true);
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', phone: '', role: 'corretor', gerente_id: '' });
   const [gerentes, setGerentes] = useState([]);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editUser, setEditUser] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const isDono = user?.role === 'dono';
   const isGerente = user?.role === 'gerente';
+
+  const openEdit = (u) => {
+    setEditUser({ id: u.id, name: u.name || '', email: u.email || '', phone: u.phone || '', role: u.role });
+    setEditOpen(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editUser.name.trim() || !editUser.email.trim()) {
+      toast.error('Nome e e-mail são obrigatórios');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editUser.email)) {
+      toast.error('E-mail inválido');
+      return;
+    }
+    try {
+      const payload = { name: editUser.name, email: editUser.email, phone: editUser.phone };
+      // Only include role if dono is editing (backend rejects otherwise)
+      if (isDono && (editUser.role === 'gerente' || editUser.role === 'corretor')) {
+        payload.role = editUser.role;
+      }
+      await usersAPI.edit(editUser.id, payload);
+      toast.success('Usuário atualizado!');
+      setEditOpen(false);
+      setEditUser(null);
+      fetchUsers();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Erro ao atualizar');
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await usersAPI.delete(deleteTarget.id);
+      toast.success('Usuário excluído');
+      setDeleteTarget(null);
+      fetchUsers();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Erro ao excluir');
+    }
+  };
 
   const fetchUsers = async () => {
     try {
@@ -194,8 +241,39 @@ const Equipe = ({ user, onLogout }) => {
             const rc = roleConfig[u.role] || roleConfig.corretor;
             const sc = statusConfig[u.status] || statusConfig.ativo;
             const RoleIcon = rc.icon;
+            // Permissions: dono can edit/delete anyone except himself & other donos; gerente only his corretores
+            const canManage = !isGerente ? isDono && u.role !== 'dono' && u.id !== user?.id
+                                         : (u.role === 'corretor' && u.gerente_id === user?.id);
             return (
-              <Card key={u.id} className="border border-slate-200 shadow-sm" data-testid={`user-card-${u.id}`}>
+              <Card key={u.id} className="border border-slate-200 shadow-sm relative group" data-testid={`user-card-${u.id}`}>
+                {canManage && (
+                  <div className="absolute top-2 right-2 z-10 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          className="w-7 h-7 flex items-center justify-center rounded-md bg-white/90 hover:bg-slate-100 border border-slate-200 text-slate-600"
+                          aria-label="Ações"
+                          data-testid={`user-actions-btn-${u.id}`}
+                        >
+                          <MoreVertical className="w-3.5 h-3.5" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-40">
+                        <DropdownMenuItem onClick={() => openEdit(u)} data-testid={`edit-user-${u.id}`}>
+                          <Pencil className="w-3.5 h-3.5 mr-2" /> Editar usuário
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => setDeleteTarget(u)}
+                          className="text-red-600 focus:text-red-700 focus:bg-red-50"
+                          data-testid={`delete-user-${u.id}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mr-2" /> Excluir usuário
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                )}
                 <CardContent className="p-5">
                   <div className="flex items-start gap-3 mb-4">
                     <Avatar className="w-12 h-12">
@@ -218,6 +296,88 @@ const Equipe = ({ user, onLogout }) => {
             );
           })}
         </div>
+
+        {/* Edit User Dialog */}
+        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+          <DialogContent data-testid="edit-user-dialog">
+            <DialogHeader>
+              <DialogTitle>Editar Usuário</DialogTitle>
+            </DialogHeader>
+            {editUser && (
+              <div className="space-y-4 pt-2">
+                <div className="space-y-2">
+                  <Label>Nome *</Label>
+                  <Input
+                    value={editUser.name}
+                    onChange={e => setEditUser(p => ({ ...p, name: e.target.value }))}
+                    data-testid="edit-user-name"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>E-mail *</Label>
+                  <Input
+                    type="email"
+                    value={editUser.email}
+                    onChange={e => setEditUser(p => ({ ...p, email: e.target.value }))}
+                    data-testid="edit-user-email"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Telefone</Label>
+                  <Input
+                    value={editUser.phone}
+                    onChange={e => setEditUser(p => ({ ...p, phone: e.target.value }))}
+                    placeholder="+5511999999999"
+                    data-testid="edit-user-phone"
+                  />
+                </div>
+                {isDono && editUser.role !== 'dono' && (
+                  <div className="space-y-2">
+                    <Label>Função</Label>
+                    <select
+                      className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm"
+                      value={editUser.role}
+                      onChange={e => setEditUser(p => ({ ...p, role: e.target.value }))}
+                      data-testid="edit-user-role"
+                    >
+                      <option value="gerente">Gerente</option>
+                      <option value="corretor">Corretor</option>
+                    </select>
+                  </div>
+                )}
+                <Button
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={handleSaveEdit}
+                  data-testid="save-edit-user-btn"
+                >
+                  Salvar alterações
+                </Button>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        {/* Delete Confirmation */}
+        <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+          <AlertDialogContent data-testid="delete-user-dialog">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Excluir usuário?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Esta ação é <strong>irreversível</strong>. O usuário <strong>{deleteTarget?.name}</strong> será removido da sua imobiliária.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel data-testid="cancel-delete-user">Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleConfirmDelete}
+                className="bg-red-600 hover:bg-red-700 text-white"
+                data-testid="confirm-delete-user"
+              >
+                Excluir
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {users.length === 0 && !loading && (
           <div className="text-center py-16">
