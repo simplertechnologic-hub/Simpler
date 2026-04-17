@@ -10,12 +10,14 @@
 - ✅ Coach IA com OpenAI GPT-4o real (Emergent LLM Key)
 - ✅ Pipeline Pipedrive-style com drag-and-drop
 - ✅ Collaborative Pipeline (Owner, Followers, 4-day Stale Lead alert)
-- ✅ **NOVO (Fev/2026) — Revalidação Obrigatória ao Voltar Etapa**:
-  - Ao mover lead para etapa anterior, validações de etapas posteriores são resetadas (`whatsapp_contacted`, `visit_scheduled`, `proposal_validated`, `closing_validated`)
-  - Dados antigos (`proposal_data`, `closing_data`) são **preservados** para prefill
-  - Avanço bloqueado até nova validação; botões mostram "Confirmar Proposta/Fechamento" usando dados existentes
-  - Timeline registra "⚠️ Etapa reaberta: [nome]. Revalidação necessária por [usuário]"
-  - Indicador visual "⚠️ Pendente de validação" nos cards do pipeline e no topo do NegocioDetalhe
+- ✅ **Revalidação Obrigatória ao Voltar Etapa** (Fev/2026):
+  - Retrocesso reseta flags de validação; dados preservados para prefill
+  - Timeline: "⚠️ Etapa reaberta"; badge "Pendente validação" nos cards
+- ✅ **Bug Fix — Comissão Recalculada corretamente (Fev/2026)**:
+  - `POST /api/sales` agora é **upsert por lead_id** (update se existe, create se não)
+  - `commission_amount` sempre recalculado: `vgv * commission_rate / 100`
+  - Nunca há soma/acumulação; edição de VGV substitui o valor totalmente
+  - Dedupe executado no banco (1 duplicata removida)
 
 ## Credentials
 - DONO: adm@gmail.com / adm1234
@@ -29,3 +31,4 @@
 ## Backlog (P2)
 - Exportação PDF dos Relatórios
 - Integração Orulo API para sincronização de imóveis
+- Relatório "Leads Reabertos" (KPI de qualidade de processo)

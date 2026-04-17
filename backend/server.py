@@ -733,14 +733,37 @@ async def get_sales(current_user: dict = Depends(get_current_user)):
 @api_router.post("/sales")
 async def create_sale(data: SaleCreate, current_user: dict = Depends(get_current_user)):
     user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
     now = datetime.now(timezone.utc)
+    # ALWAYS recalculate commission fresh from current vgv * rate (no accumulation)
+    commission_amount = data.vgv * data.commission_rate / 100
+
+    # UPSERT by lead_id within same empresa: update if sale exists, else create
+    existing = await db.sales.find_one({"lead_id": data.lead_id, "empresa_id": empresa_id}, {"_id": 0})
+    if existing:
+        update_fields = {
+            "vgv": data.vgv,
+            "commission_rate": data.commission_rate,
+            "commission_amount": commission_amount,  # replaces old value entirely
+            "property_name": data.property_name,
+            "region": data.region,
+            "developer": data.developer,
+            "client_name": data.client_name,
+            "signature_date": data.signature_date or existing.get("signature_date"),
+            "commission_receive_date": data.commission_receive_date,
+            "updated_at": now.isoformat(),
+        }
+        await db.sales.update_one({"id": existing["id"]}, {"$set": update_fields})
+        await db.leads.update_one({"id": data.lead_id}, {"$set": {"status": "fechado"}})
+        return {**existing, **update_fields}
+
     sale = {
         "id": str(uuid.uuid4()), "lead_id": data.lead_id, "broker_id": current_user["sub"],
         "broker_name": data.broker_name or current_user.get("name", ""),
-        "empresa_id": user_doc.get("empresa_id") if user_doc else None,
+        "empresa_id": empresa_id,
         "client_name": data.client_name, "property_name": data.property_name,
         "vgv": data.vgv, "commission_rate": data.commission_rate,
-        "commission_amount": data.vgv * data.commission_rate / 100,
+        "commission_amount": commission_amount,
         "region": data.region, "developer": data.developer,
         "signature_date": data.signature_date or now.isoformat(),
         "commission_receive_date": data.commission_receive_date,
