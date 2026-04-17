@@ -41,12 +41,22 @@ const isStale = (lead) => {
   return diff > 4 * 24 * 60 * 60 * 1000; // 4 days
 };
 
+const STAGE_INDEX = { 'novo-lead': 0, 'atendimento': 1, 'visita': 2, 'proposta': 3, 'fechado': 4, 'perdido': 5 };
+
 const stageRequirements = (lead, targetStage) => {
-  if (targetStage === 'novo-lead' || targetStage === 'perdido') return null;
+  // Perdido: always allowed
+  if (targetStage === 'perdido') return null;
+  // Lead Novo: always allowed (going back to start)
+  if (targetStage === 'novo-lead') return null;
+
+  // If the requirement for the target stage was ALREADY fulfilled, allow freely (going back)
+  // Only block if the requirement was NEVER fulfilled
   if (targetStage === 'atendimento' && !lead.whatsapp_contacted) return 'Contate o cliente via WhatsApp primeiro (página do Negócio)';
   if (targetStage === 'visita' && !lead.visit_scheduled) return 'Agende uma visita primeiro (página do Negócio)';
   if (targetStage === 'proposta' && !lead.proposal_data) return 'Preencha a proposta primeiro (página do Negócio)';
   if (targetStage === 'fechado' && !lead.closing_data) return 'Preencha o fechamento primeiro (página do Negócio)';
+
+  // Requirement already fulfilled = free movement
   return null;
 };
 
