@@ -96,7 +96,7 @@ const LeadCard = ({ lead, index }) => {
         <div ref={provided.innerRef} {...provided.draggableProps} {...provided.dragHandleProps}
           className={`mb-3 transition-all duration-300 ${snapshot.isDragging ? 'opacity-80 scale-[0.96] rotate-1' : ''}`}>
           <Card
-            onClick={() => navigate(`/negocio/${lead.id}#observacoes`)}
+            onClick={() => navigate(`/negocios/${lead.id}#observacoes`)}
             className={`border shadow-sm hover:shadow-md transition-all bg-white cursor-pointer ${stale ? 'border-red-400 border-2' : 'border-slate-200'}`}
             data-testid={`lead-card-${lead.id}`}
           >

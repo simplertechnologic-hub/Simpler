@@ -102,7 +102,7 @@ const Header = ({ user, onMenuClick }) => {
                         try { await notificationsAPI.markRead(n.id); } catch (e) { /* silent */ }
                       }
                       setOpen(false);
-                      if (n.lead_id) navigate(`/negocio/${n.lead_id}`);
+                      if (n.lead_id) navigate(`/negocios/${n.lead_id}`);
                       load();
                     }}
                     className="w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-slate-50 border-b border-slate-100 last:border-0 transition-colors"
