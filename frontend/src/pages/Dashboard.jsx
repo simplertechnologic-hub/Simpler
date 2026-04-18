@@ -86,6 +86,7 @@ const Dashboard = ({ user, onLogout }) => {
   const [stats, setStats] = useState({ total_leads: 0, em_contato: 0, visitas: 0, fechados: 0 });
   const [leads, setLeads] = useState([]);
   const [funnel, setFunnel] = useState([]);
+  const [stageCounts, setStageCounts] = useState([]);
   const [weekly, setWeekly] = useState([]);
   const [feed, setFeed] = useState([]);
   const [ranking, setRanking] = useState([]);
@@ -93,24 +94,27 @@ const Dashboard = ({ user, onLogout }) => {
 
   const loadRealtime = async () => {
     try {
-      const [feedRes, statsRes, funnelRes] = await Promise.all([
+      const [feedRes, statsRes, funnelRes, stageRes] = await Promise.all([
         activitiesAPI.getRecent(15),
         statsAPI.get(),
         dashboardAPI.funnel(),
+        dashboardAPI.leadsByStage(),
       ]);
       setFeed(feedRes.data);
       setStats(statsRes.data);
       setFunnel(funnelRes.data.funnel || []);
+      setStageCounts(stageRes.data.stages || []);
     } catch (e) { /* silent */ }
   };
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [statsRes, leadsRes, funnelRes, weeklyRes, feedRes, rankRes] = await Promise.all([
+        const [statsRes, leadsRes, funnelRes, stageRes, weeklyRes, feedRes, rankRes] = await Promise.all([
           statsAPI.get(),
           leadsAPI.getAll(),
           dashboardAPI.funnel(),
+          dashboardAPI.leadsByStage(),
           dashboardAPI.weekly(),
           activitiesAPI.getRecent(15),
           rankingAPI.get().catch(() => ({ data: { ranking: [] } })),
@@ -118,13 +122,14 @@ const Dashboard = ({ user, onLogout }) => {
         setStats(statsRes.data);
         setLeads(leadsRes.data);
         setFunnel(funnelRes.data.funnel || []);
+        setStageCounts(stageRes.data.stages || []);
         setWeekly(weeklyRes.data.days || []);
         setFeed(feedRes.data || []);
         setRanking((rankRes.data.ranking || []).slice(0, 3));
       } catch (e) { console.error('Dashboard fetch error:', e); }
     };
     fetchData();
-    // Realtime polling every 10s for activity feed
+    // Realtime polling every 10s for activity feed + stage counts
     pollRef.current = setInterval(loadRealtime, 10000);
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, []);
@@ -138,8 +143,8 @@ const Dashboard = ({ user, onLogout }) => {
   const origemColors = { 'Whatsapp': '#3B82F6', 'Site': '#60A5FA', 'Indicacao': '#10B981', 'Portal': '#F59E0B' };
   const origemData = Object.entries(originMap).map(([name, value]) => ({ name, value, color: origemColors[name] || '#64748B' }));
 
-  // Funnel data also feeds the "Leads por Etapa" bar chart (keep layout)
-  const leadsEtapaData = funnel.map(f => ({ name: f.label, value: f.count }));
+  // "Leads por Etapa" uses non-cumulative status counts — each lead counted once in its CURRENT stage
+  const leadsEtapaData = stageCounts.map(s => ({ name: s.label, value: s.count }));
 
   const formatTime = (iso) => {
     if (!iso) return '';

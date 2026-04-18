@@ -106,6 +106,7 @@ export const reportsAPI = {
 export const dashboardAPI = {
   funnel: () => api.get('/dashboard/funnel'),
   weekly: () => api.get('/dashboard/weekly'),
+  leadsByStage: () => api.get('/dashboard/leads-by-stage'),
 };
 
 export const notificationsAPI = {

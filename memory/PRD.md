@@ -33,6 +33,7 @@ Build a modern, scalable, multi-tenant Real Estate CRM SaaS with:
 - Legacy commissions migration
 
 ## Changelog (recent)
+- [2026-04-18] Fixed "Leads por Etapa" chart on Dashboard: new endpoint `/api/dashboard/leads-by-stage` returns non-cumulative counts (each lead counts only in its current status). Added "Perdido" stage and real-time polling refresh.
 - [2026-04-18] Added "Exportar PDF" button on Relatórios page (html2canvas + jsPDF, multi-page A4).
 - [2026-04-18] Removed "Contas de Teste" section from Login screen (test users retained in DB, only hidden from UI).
 - [2026-04-18] Removed "Ranking de Incorporadoras" table from Relatórios (Top Incorporadoras card preserved).

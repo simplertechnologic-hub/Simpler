@@ -921,6 +921,27 @@ async def get_funnel(current_user: dict = Depends(get_current_user)):
         result.append({"stage": key, "label": label, "count": count, "conversion_from_prev": conv})
     return {"funnel": result, "total_leads": len(leads)}
 
+@api_router.get("/dashboard/leads-by-stage")
+async def get_leads_by_stage(current_user: dict = Depends(get_current_user)):
+    """Non-cumulative count of leads grouped by their CURRENT status only.
+    Each lead counts in exactly one stage. Role-scoped. Used by the
+    "Leads por Etapa" bar chart on the dashboard.
+    """
+    lead_query = await build_lead_query(current_user)
+    stages = [
+        ("novo-lead", "Lead Novo"),
+        ("atendimento", "Em Atendimento"),
+        ("visita", "Visita"),
+        ("proposta", "Proposta"),
+        ("fechado", "Fechamento"),
+        ("perdido", "Perdido"),
+    ]
+    result = []
+    for key, label in stages:
+        count = await db.leads.count_documents({**lead_query, "status": key})
+        result.append({"stage": key, "label": label, "count": count})
+    return {"stages": result}
+
 @api_router.get("/dashboard/weekly")
 async def get_weekly_activity(current_user: dict = Depends(get_current_user)):
     """Weekly activity metrics (last 7 days): visits, proposals, closings. Role-scoped."""
