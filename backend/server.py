@@ -1738,6 +1738,59 @@ async def get_top_incorporadoras(current_user: dict = Depends(get_current_user))
     rows.sort(key=lambda r: r["total_vgv"], reverse=True)
     return {"incorporadoras": rows}
 
+@api_router.get("/reports/top-regioes")
+async def get_top_regioes(month: Optional[int] = None, year: Optional[int] = None, current_user: dict = Depends(get_current_user)):
+    """Sales count grouped by region (from closed deals).
+    Role-scoped. Accepts optional month/year filter aligned with Relatórios page.
+    """
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
+    query = await build_sales_query(current_user)
+    if month is not None:
+        query["month"] = int(month)
+    if year is not None:
+        query["year"] = int(year)
+    sales = await db.sales.find(query, {"_id": 0}).to_list(10000)
+    sales = await filter_sales_by_closed_leads(sales, empresa_id)
+    grouped = {}
+    for s in sales:
+        region = (s.get("region") or "").strip() or "Não informado"
+        g = grouped.setdefault(region, {"region": region, "sales_count": 0, "total_vgv": 0.0})
+        g["sales_count"] += 1
+        g["total_vgv"] += float(s.get("vgv") or 0)
+    rows = []
+    for g in grouped.values():
+        g["total_vgv"] = round(g["total_vgv"], 2)
+        rows.append(g)
+    rows.sort(key=lambda r: r["sales_count"], reverse=True)
+    return {"regioes": rows}
+
+@api_router.get("/reports/vgv-monthly-average")
+async def get_vgv_monthly_average(month: Optional[int] = None, year: Optional[int] = None, current_user: dict = Depends(get_current_user)):
+    """Average VGV per closed deal for the selected month (defaults to current month).
+    Role-scoped. Returns count, sum and average.
+    """
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
+    now = datetime.now(timezone.utc)
+    target_month = int(month) if month is not None else now.month
+    target_year = int(year) if year is not None else now.year
+    query = await build_sales_query(current_user)
+    query["month"] = target_month
+    query["year"] = target_year
+    sales = await db.sales.find(query, {"_id": 0}).to_list(10000)
+    sales = await filter_sales_by_closed_leads(sales, empresa_id)
+    count = len(sales)
+    total_vgv = sum(float(s.get("vgv") or 0) for s in sales)
+    average = round(total_vgv / count, 2) if count > 0 else 0.0
+    return {
+        "month": target_month,
+        "year": target_year,
+        "count": count,
+        "total_vgv": round(total_vgv, 2),
+        "average_vgv": average,
+    }
+
 @api_router.post("/users/me/avatar")
 async def upload_avatar(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
     contents = await file.read()

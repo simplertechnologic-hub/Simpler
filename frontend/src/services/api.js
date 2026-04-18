@@ -93,6 +93,20 @@ export const imoveisAPI = {
 export const reportsAPI = {
   performance: () => api.get('/reports/performance'),
   topIncorporadoras: () => api.get('/reports/top-incorporadoras'),
+  topRegioes: (month, year) => {
+    const p = new URLSearchParams();
+    if (month) p.append('month', month);
+    if (year) p.append('year', year);
+    const qs = p.toString();
+    return api.get(`/reports/top-regioes${qs ? '?' + qs : ''}`);
+  },
+  vgvMonthlyAverage: (month, year) => {
+    const p = new URLSearchParams();
+    if (month) p.append('month', month);
+    if (year) p.append('year', year);
+    const qs = p.toString();
+    return api.get(`/reports/vgv-monthly-average${qs ? '?' + qs : ''}`);
+  },
   dashboard: (month, year, brokerId) => {
     const p = new URLSearchParams();
     if (month) p.append('month', month);

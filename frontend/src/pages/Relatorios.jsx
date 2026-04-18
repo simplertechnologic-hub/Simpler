@@ -3,8 +3,8 @@ import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { TrendingUp, Users, Eye, Clock, ChevronLeft, ChevronRight, Calendar, ArrowUpRight, ArrowDownRight, BarChart3, Building2, Award, FileDown } from 'lucide-react';
+import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts';
+import { TrendingUp, Users, Eye, Clock, ChevronLeft, ChevronRight, Calendar, ArrowUpRight, ArrowDownRight, BarChart3, Building2, Award, FileDown, MapPin, DollarSign } from 'lucide-react';
 import { toast } from 'sonner';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -23,6 +23,8 @@ const Relatorios = ({ user, onLogout }) => {
   const [dashboard, setDashboard] = useState(null);
   const [perfData, setPerfData] = useState([]);
   const [incorporadoras, setIncorporadoras] = useState([]);
+  const [regioes, setRegioes] = useState([]);
+  const [vgvAvg, setVgvAvg] = useState({ count: 0, total_vgv: 0, average_vgv: 0 });
   const [loading, setLoading] = useState(true);
 
   const isCorretor = user?.role === 'corretor';
@@ -71,19 +73,29 @@ const Relatorios = ({ user, onLogout }) => {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [dr, pr, ir] = await Promise.all([
+      const [dr, pr, ir, rr, vr] = await Promise.all([
         reportsAPI.dashboard(month, year, brokerId || undefined),
         isCorretor ? Promise.resolve({ data: [] }) : reportsAPI.performance(),
         reportsAPI.topIncorporadoras().catch(() => ({ data: { incorporadoras: [] } })),
+        reportsAPI.topRegioes(month, year).catch(() => ({ data: { regioes: [] } })),
+        reportsAPI.vgvMonthlyAverage(month, year).catch(() => ({ data: { count: 0, total_vgv: 0, average_vgv: 0 } })),
       ]);
       setDashboard(dr.data);
       setPerfData(pr.data);
       setIncorporadoras(ir.data.incorporadoras || []);
+      setRegioes(rr.data.regioes || []);
+      setVgvAvg(vr.data || { count: 0, total_vgv: 0, average_vgv: 0 });
     } catch (e) { console.error(e); }
     setLoading(false);
   }, [month, year, brokerId, isCorretor]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  // Auto-refresh every 30s to reflect new closed deals in near real-time
+  useEffect(() => {
+    const t = setInterval(fetchData, 30000);
+    return () => clearInterval(t);
+  }, [fetchData]);
 
   const prevMonth = () => { if (month === 1) { setMonth(12); setYear(y => y - 1); } else { setMonth(m => m - 1); } };
   const nextMonth = () => { if (isCurrentMonth) return; if (month === 12) { setMonth(1); setYear(y => y + 1); } else { setMonth(m => m + 1); } };
@@ -255,6 +267,69 @@ const Relatorios = ({ user, onLogout }) => {
                   </div>
                 </>
               )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* NEW: Regiões mais vendidas + Média de VGV mensal */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          <Card className="border border-slate-200 shadow-sm lg:col-span-2" data-testid="regioes-chart">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <CardTitle className="text-base font-semibold text-slate-900 flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-blue-600" /> Regiões mais vendidas
+              </CardTitle>
+              <span className="text-[11px] text-slate-400 font-medium">Vendas fechadas</span>
+            </CardHeader>
+            <CardContent>
+              {regioes.length === 0 ? (
+                <div className="text-center py-12 text-sm text-slate-400">Sem vendas no período</div>
+              ) : (
+                <ResponsiveContainer width="100%" height={240}>
+                  <BarChart data={regioes} layout="vertical" margin={{ left: 12, right: 24 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                    <YAxis type="category" dataKey="region" tick={{ fontSize: 11, fill: '#334155' }} width={110} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{ borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '12px' }}
+                      formatter={(value, name, p) => {
+                        if (name === 'sales_count') return [`${value} venda(s)`, 'Vendas'];
+                        return [value, name];
+                      }}
+                      labelFormatter={(label) => label}
+                    />
+                    <Bar dataKey="sales_count" fill="#3B82F6" radius={[0, 6, 6, 0]} barSize={20} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border border-slate-200 shadow-sm" data-testid="vgv-average-card">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-slate-900 flex items-center gap-2">
+                <DollarSign className="w-4 h-4 text-emerald-600" /> Média de VGV Mensal
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-2 flex flex-col justify-between h-[240px]">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                  {MONTH_NAMES[month - 1]} {year}
+                </p>
+                <p className="text-3xl font-bold text-slate-900 tracking-tight mt-2" data-testid="vgv-avg-value">
+                  {loading ? '...' : formatBRL(vgvAvg.average_vgv || 0)}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">média por negócio fechado</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Fechamentos</p>
+                  <p className="text-base font-bold text-slate-900 mt-0.5">{vgvAvg.count || 0}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">VGV Total</p>
+                  <p className="text-base font-bold text-emerald-600 mt-0.5">{formatBRL(vgvAvg.total_vgv || 0)}</p>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
