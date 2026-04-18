@@ -260,69 +260,34 @@ const Relatorios = ({ user, onLogout }) => {
 
         {/* Top Incorporadoras — summary card (Top 3) */}
         {incorporadoras.length > 0 && (
-          <>
-            <Card className="border border-slate-200 shadow-sm mt-6" data-testid="top-incorporadoras-card">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base font-semibold text-slate-900 flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-blue-600" /> Top Incorporadoras
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {incorporadoras.slice(0, 3).map((inc, i) => {
-                    const medalBg = ['bg-amber-50 border-amber-200', 'bg-slate-50 border-slate-200', 'bg-orange-50 border-orange-200'][i];
-                    const medalColor = ['text-amber-600', 'text-slate-500', 'text-orange-700'][i];
-                    return (
-                      <div key={inc.developer} className={`p-4 rounded-xl border ${medalBg}`} data-testid={`top-inc-${i}`}>
-                        <div className="flex items-center gap-2 mb-2">
-                          <Award className={`w-5 h-5 ${medalColor}`} strokeWidth={2} />
-                          <span className={`text-xs font-bold uppercase tracking-wide ${medalColor}`}>{i + 1}º lugar</span>
-                        </div>
-                        <p className="text-sm font-bold text-slate-900 truncate">{inc.developer}</p>
-                        <div className="flex items-center gap-3 mt-2 text-xs">
-                          <span className="text-slate-600">{inc.sales_count} venda(s)</span>
-                          <span className="text-slate-900 font-semibold">{formatBRL(inc.total_vgv)}</span>
-                        </div>
+          <Card className="border border-slate-200 shadow-sm mt-6" data-testid="top-incorporadoras-card">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base font-semibold text-slate-900 flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-blue-600" /> Top Incorporadoras
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {incorporadoras.slice(0, 3).map((inc, i) => {
+                  const medalBg = ['bg-amber-50 border-amber-200', 'bg-slate-50 border-slate-200', 'bg-orange-50 border-orange-200'][i];
+                  const medalColor = ['text-amber-600', 'text-slate-500', 'text-orange-700'][i];
+                  return (
+                    <div key={inc.developer} className={`p-4 rounded-xl border ${medalBg}`} data-testid={`top-inc-${i}`}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Award className={`w-5 h-5 ${medalColor}`} strokeWidth={2} />
+                        <span className={`text-xs font-bold uppercase tracking-wide ${medalColor}`}>{i + 1}º lugar</span>
                       </div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Ranking Incorporadoras — full table */}
-            <Card className="border border-slate-200 shadow-sm mt-4" data-testid="ranking-incorporadoras">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base font-semibold text-slate-900">Ranking de Incorporadoras</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-slate-200">
-                        <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Incorporadora</th>
-                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Vendas</th>
-                        <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">VGV Total</th>
-                        <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Ticket Médio</th>
-                        <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Comissão Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {incorporadoras.map((inc, idx) => (
-                        <tr key={inc.developer} className="border-b border-slate-100 hover:bg-slate-50 transition-colors" data-testid={`inc-row-${idx}`}>
-                          <td className="py-3.5 px-4 text-sm font-semibold text-slate-900">{inc.developer}</td>
-                          <td className="py-3.5 px-4 text-sm text-center text-slate-700">{inc.sales_count}</td>
-                          <td className="py-3.5 px-4 text-sm text-right font-bold text-slate-900">{formatBRL(inc.total_vgv)}</td>
-                          <td className="py-3.5 px-4 text-sm text-right text-slate-700">{formatBRL(inc.ticket_medio)}</td>
-                          <td className="py-3.5 px-4 text-sm text-right font-semibold text-emerald-600">{formatBRL(inc.total_commission)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          </>
+                      <p className="text-sm font-bold text-slate-900 truncate">{inc.developer}</p>
+                      <div className="flex items-center gap-3 mt-2 text-xs">
+                        <span className="text-slate-600">{inc.sales_count} venda(s)</span>
+                        <span className="text-slate-900 font-semibold">{formatBRL(inc.total_vgv)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
         )}
       </div>
     </Layout>

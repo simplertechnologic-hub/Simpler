@@ -1,40 +1,56 @@
-# PRD - ImobCRM
+# ImobCRM — Real Estate CRM SaaS (PRD)
 
-## Architecture (Feb/2026)
-- **Frontend**: React + Tailwind + Shadcn (/app/frontend)
-- **Backend**: FastAPI + Motor async (/app/backend/server.py)
-- **Database**: MongoDB (local cluster em `MONGO_URL` do .env)
-  - Collections: `empresas`, `usuarios`/`users`, `leads`, `sales`, `activities`, `documents`, `notifications`
-  - Sem ORM — Motor queries diretas
-  - Conexão via `motor.motor_asyncio.AsyncIOMotorClient(MONGO_URL)` + `db[DB_NAME]`
-- **Auth**: JWT via `passlib[bcrypt]` (auth.py)
-- **Storage**: documentos e avatars em base64 dentro do Mongo (até 8MB doc / 2MB avatar)
+## Problem Statement
+Build a modern, scalable, multi-tenant Real Estate CRM SaaS with:
+- Pipedrive-style visual pipeline with gamified stage progression
+- Multi-tenant company isolation by CNPJ
+- Role hierarchy: DONO (Admin), GERENTE (Manager), CORRETOR (Broker)
+- Intelligent commissions dashboard and performance reports
+- OpenAI-powered "Coach IA" for broker performance analysis
+- Full mobile responsiveness
 
-## Implemented
-- ✅ Multi-tenant por CNPJ + hierarquia Dono/Gerente/Corretor
-- ✅ Pipeline (6 etapas) + drag-and-drop + gamificação + revalidação
-- ✅ Comissões (atribuição ao owner + filtro defensivo + migração idempotente)
-- ✅ Dashboard (Funil SVG, Weekly, Leads por Etapa Live)
-- ✅ Gestão de Equipe + Reset Senha + Edit/Delete/Change Gerente
-- ✅ Coach IA GPT-4o
-- ✅ Documentos (upload real + Expand/Collapse por lead)
-- ✅ Notificações automáticas + página `/notificacoes` completa
-- ✅ Formatação BRL global
-- ✅ Máscara CPF
-- ✅ **Evolução Mar/2026**:
-  - **Perfil do usuário** (`/perfil`): editar nome/email/telefone + upload de foto (avatar)
-  - Avatar clicável no Header → abre `/perfil`
-  - **Top Incorporadoras** (card Top 3 + tabela completa no Relatórios) com sales_count, total_vgv, ticket_medio, total_commission
-  - **Swap ordem** TM Visita → TM Fechamento (KPIs + tabela Performance)
-  - **Hide test users**: `@imobcrm.com` seeds marcados `hidden=true`, filtrados em `GET /users` (3 usuários visíveis vs 5 antes)
-  - **Cleanup CNPJ 62581732000170**: verificado — não existia na base
-  - Endpoint `POST /api/admin/cleanup-empresa` para deletar empresas por CNPJ (Dono-only)
+## Architecture
+- Frontend: React + TailwindCSS + Shadcn UI + react-beautiful-dnd
+- Backend: FastAPI + Motor (MongoDB) + JWT Auth
+- Real-time: 15s polling for dashboard updates
+- File storage: base64 in MongoDB (documents + avatars)
+- LLM: OpenAI GPT-4o via Emergent LLM Key (Coach IA)
 
-## Credentials
-- DONO: adm@gmail.com / adm1234
-- GERENTE: gerente@gmail.com / gerente1234
-- CORRETOR: corretor@gmail.com / corretor1234
+## Key Features Implemented
+- Multi-tenant isolation + role hierarchy (Dono/Gerente/Corretor)
+- Collaborative drag-and-drop pipeline with gamification validation
+- Mandatory revalidation on backward pipeline movement
+- Collaborative followers + 4-day inactive red alert + "Perdidos" stage
+- Real-time Dashboard (trapezoidal funnel, weekly activity, live feed)
+- Commission recalculation tied strictly to "fechado" status + closing owner
+- Team management via kebab menus (edit role, delete, reset password by Dono)
+- Global BRL currency + CPF masks
+- Real document uploads (base64) + inline edit sidebar on Negócio Detalhe
+- Notifications (bell icon + `/notificacoes` page)
+- User Profile (`/perfil`) with avatar upload
+- Reports: KPIs, funil, evolução mensal, Top Incorporadoras (Top 3 card)
+- Database cleanup (hidden dummy users, removed specific CNPJ)
+- Legacy commissions migration
+
+## Changelog (recent)
+- [2026-04-18] Removed "Ranking de Incorporadoras" table from Relatórios (Top Incorporadoras card preserved).
 
 ## Backlog
-- **P1**: WhatsApp Business API (Meta) / Google Calendar API
-- **P2**: WebSocket real / Storage externo / PDF export
+### P1
+- Real Google Calendar API integration for visit scheduling
+- Real WhatsApp Business API (Meta) integration
+### P2
+- "Alterar Senha" in user Profile with current password confirmation
+- PDF export for Reports
+- Órulo API integration for property synchronization
+### Technical Debt
+- Refactor `server.py` (>1700 lines) into modular routers under `/app/backend/routes/`
+
+## Key DB Schema
+- empresas, usuarios, leads, sales, activities, documents, notifications
+
+## Critical Notes
+- Language: Portuguese (always respond in PT-BR)
+- Auth token key: `localStorage.getItem('hauscrm_token')`
+- MongoDB: always exclude `_id` from responses
+- Preview URL: REACT_APP_BACKEND_URL in `/app/frontend/.env`
