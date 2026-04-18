@@ -92,6 +92,7 @@ export const imoveisAPI = {
 
 export const reportsAPI = {
   performance: () => api.get('/reports/performance'),
+  topIncorporadoras: () => api.get('/reports/top-incorporadoras'),
   dashboard: (month, year, brokerId) => {
     const p = new URLSearchParams();
     if (month) p.append('month', month);

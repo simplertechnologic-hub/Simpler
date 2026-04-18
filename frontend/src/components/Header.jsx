@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Bell, Menu } from 'lucide-react';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { notificationsAPI } from '@/services/api';
 
@@ -127,17 +127,23 @@ const Header = ({ user, onMenuClick }) => {
           )}
         </div>
 
-        <div className="flex items-center gap-2 lg:gap-3 pl-2 lg:pl-4 border-l border-slate-200">
+        <button
+          onClick={() => navigate('/perfil')}
+          className="flex items-center gap-2 lg:gap-3 pl-2 lg:pl-4 border-l border-slate-200 hover:opacity-80 transition-opacity"
+          data-testid="header-profile-btn"
+          aria-label="Perfil"
+        >
           <div className="text-right hidden sm:block">
             <p className="text-sm font-medium text-slate-900 truncate max-w-[120px]">{user?.name || 'Admin'}</p>
             <p className="text-xs text-slate-500 capitalize">{user?.role || 'dono'}</p>
           </div>
           <Avatar className="w-8 h-8 lg:w-9 lg:h-9 bg-blue-600">
+            {user?.avatar && <AvatarImage src={user.avatar} alt={user.name} />}
             <AvatarFallback className="bg-blue-600 text-white text-xs lg:text-sm font-semibold">
               {(user?.name || 'A').charAt(0)}
             </AvatarFallback>
           </Avatar>
-        </div>
+        </button>
       </div>
     </header>
   );

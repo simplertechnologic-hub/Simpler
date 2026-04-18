@@ -605,7 +605,7 @@ const NegocioDetalhe = ({ user, onLogout }) => {
                         </div>
                         <div className="flex items-center gap-1 flex-shrink-0">
                           <button className="p-1.5 hover:bg-blue-50 hover:text-blue-600 rounded" onClick={() => {
-                            const token = localStorage.getItem('token');
+                            const token = localStorage.getItem('hauscrm_token');
                             fetch(documentsAPI.downloadUrl(d.id), { headers: { Authorization: `Bearer ${token}` } })
                               .then(r => r.blob()).then(b => { const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = d.file_name; a.click(); URL.revokeObjectURL(u); })
                               .catch(() => toast.error('Erro ao baixar'));

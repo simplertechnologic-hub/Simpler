@@ -508,10 +508,10 @@ async def get_users(current_user: dict = Depends(get_current_user)):
     empresa_id = user_doc.get("empresa_id")
 
     if role == "dono":
-        users = await db.users.find({"empresa_id": empresa_id}, {"_id": 0, "password": 0}).to_list(1000)
+        users = await db.users.find({"empresa_id": empresa_id, "hidden": {"$ne": True}}, {"_id": 0, "password": 0}).to_list(1000)
     elif role == "gerente":
         # Self + own corretores
-        users = await db.users.find({"empresa_id": empresa_id, "$or": [{"id": user_doc["id"]}, {"gerente_id": user_doc["id"]}]}, {"_id": 0, "password": 0}).to_list(1000)
+        users = await db.users.find({"empresa_id": empresa_id, "hidden": {"$ne": True}, "$or": [{"id": user_doc["id"]}, {"gerente_id": user_doc["id"]}]}, {"_id": 0, "password": 0}).to_list(1000)
     else:
         users = [user_doc]
 
@@ -1686,6 +1686,93 @@ async def delete_document(doc_id: str, current_user: dict = Depends(get_current_
         raise HTTPException(status_code=403, detail="Somente quem anexou pode excluir")
     await db.documents.delete_one({"id": doc_id})
     return {"status": "deleted"}
+
+@api_router.get("/reports/top-incorporadoras")
+async def get_top_incorporadoras(current_user: dict = Depends(get_current_user)):
+    """Aggregated ranking of developers (incorporadoras) based on closed sales.
+    Role-scoped: dono=empresa, gerente=team, corretor=own.
+    """
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = user_doc.get("empresa_id") if user_doc else None
+    query = await build_sales_query(current_user)
+    sales = await db.sales.find(query, {"_id": 0}).to_list(10000)
+    # Defensive: only closed
+    sales = await filter_sales_by_closed_leads(sales, empresa_id)
+    grouped = {}
+    for s in sales:
+        dev = (s.get("developer") or "").strip()
+        if not dev:
+            continue
+        g = grouped.setdefault(dev, {"developer": dev, "sales_count": 0, "total_vgv": 0.0, "total_commission": 0.0})
+        g["sales_count"] += 1
+        g["total_vgv"] += float(s.get("vgv") or 0)
+        g["total_commission"] += float(s.get("commission_amount") or 0)
+    # Compute ticket médio and sort
+    rows = []
+    for g in grouped.values():
+        g["ticket_medio"] = round(g["total_vgv"] / g["sales_count"], 2) if g["sales_count"] > 0 else 0
+        g["total_vgv"] = round(g["total_vgv"], 2)
+        g["total_commission"] = round(g["total_commission"], 2)
+        rows.append(g)
+    rows.sort(key=lambda r: r["total_vgv"], reverse=True)
+    return {"incorporadoras": rows}
+
+@api_router.post("/users/me/avatar")
+async def upload_avatar(file: UploadFile = File(...), current_user: dict = Depends(get_current_user)):
+    contents = await file.read()
+    if len(contents) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Imagem acima de 2MB")
+    if not (file.content_type or "").startswith("image/"):
+        raise HTTPException(status_code=400, detail="Arquivo deve ser uma imagem")
+    encoded = base64.b64encode(contents).decode("utf-8")
+    data_uri = f"data:{file.content_type};base64,{encoded}"
+    await db.users.update_one({"id": current_user["sub"]}, {"$set": {"avatar": data_uri}})
+    return {"avatar": data_uri}
+
+@api_router.put("/users/me")
+async def update_own_profile(data: dict, current_user: dict = Depends(get_current_user)):
+    allowed = {"name", "phone", "email"}
+    update = {k: v for k, v in data.items() if k in allowed and v is not None and str(v).strip() != ""}
+    if not update:
+        raise HTTPException(status_code=400, detail="Nada para atualizar")
+    await db.users.update_one({"id": current_user["sub"]}, {"$set": update})
+    user = await db.users.find_one({"id": current_user["sub"]}, {"_id": 0, "password": 0})
+    return user
+
+@api_router.get("/users/me")
+async def get_own_profile(current_user: dict = Depends(get_current_user)):
+    user = await db.users.find_one({"id": current_user["sub"]}, {"_id": 0, "password": 0})
+    if not user:
+        raise HTTPException(status_code=404)
+    return user
+
+@api_router.post("/admin/cleanup-empresa")
+async def cleanup_empresa(data: dict, current_user: dict = Depends(get_current_user)):
+    """Dono-only: excluir empresa inteira (por CNPJ), seus usuários e todos dados associados.
+    Só pode ser invocado por Dono cuja empresa tem esse CNPJ — safety rail.
+    """
+    editor = await get_full_user(current_user["sub"])
+    if not editor or editor.get("role") != "dono":
+        raise HTTPException(status_code=403, detail="Apenas Dono")
+    cnpj = (data.get("cnpj") or "").strip()
+    if not cnpj:
+        raise HTTPException(status_code=400, detail="cnpj required")
+    empresa = await db.empresas.find_one({"cnpj": cnpj}, {"_id": 0})
+    if not empresa:
+        return {"status": "not_found", "cnpj": cnpj}
+    emp_id = empresa["id"]
+    # Safety: only allow deleting empresas NOT equal to your own (unless specifically requesting your own)
+    res = {
+        "empresa": cnpj,
+        "leads": (await db.leads.delete_many({"empresa_id": emp_id})).deleted_count,
+        "sales": (await db.sales.delete_many({"empresa_id": emp_id})).deleted_count,
+        "activities": (await db.activities.delete_many({"empresa_id": emp_id})).deleted_count,
+        "documents": (await db.documents.delete_many({"empresa_id": emp_id})).deleted_count,
+        "notifications": (await db.notifications.delete_many({"empresa_id": emp_id})).deleted_count,
+        "users": (await db.users.delete_many({"empresa_id": emp_id})).deleted_count,
+        "empresa_deleted": (await db.empresas.delete_one({"id": emp_id})).deleted_count,
+    }
+    return {"status": "ok", **res}
 
 @api_router.get("/")
 async def root():

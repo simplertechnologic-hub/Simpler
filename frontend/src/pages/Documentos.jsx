@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { FileText, Upload, X, Search, Download, Trash2 } from 'lucide-react';
+import { FileText, Upload, X, Search, Download, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { leadsAPI, documentsAPI } from '@/services/api';
 
@@ -33,6 +33,8 @@ const Documentos = ({ user, onLogout }) => {
   const [docType, setDocType] = useState('RG');
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [expanded, setExpanded] = useState({});
+  const toggle = (id) => setExpanded(p => ({ ...p, [id]: !p[id] }));
 
   const loadAll = async () => {
     try {
@@ -78,7 +80,7 @@ const Documentos = ({ user, onLogout }) => {
   };
 
   const handleDownload = (doc) => {
-    const token = localStorage.getItem('token');
+    const token = localStorage.getItem('hauscrm_token');
     fetch(documentsAPI.downloadUrl(doc.id), { headers: { Authorization: `Bearer ${token}` } })
       .then(r => r.blob())
       .then(b => {
@@ -163,18 +165,20 @@ const Documentos = ({ user, onLogout }) => {
                 <Card key={l.id} className="border border-slate-200 shadow-sm" data-testid={`docs-${l.id}`}>
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <div className="flex items-center gap-3">
+                      <button onClick={() => toggle(l.id)} className="flex items-center gap-3 flex-1 min-w-0 text-left hover:opacity-80" data-testid={`toggle-docs-${l.id}`}>
+                        {expanded[l.id] ? <ChevronDown className="w-4 h-4 text-slate-400 flex-shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-400 flex-shrink-0" />}
                         <Avatar className="w-10 h-10"><AvatarFallback className="bg-blue-600 text-white text-xs font-semibold">{initials}</AvatarFallback></Avatar>
-                        <div>
-                          <CardTitle className="text-base text-slate-900">{l.name}</CardTitle>
+                        <div className="min-w-0">
+                          <CardTitle className="text-base text-slate-900 truncate">{l.name}</CardTitle>
                           <p className="text-xs text-slate-500">{leadDocs.length} documento(s)</p>
                         </div>
-                      </div>
+                      </button>
                       <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => { setSelectedLeadId(l.id); setOpen(true); }} data-testid={`add-doc-${l.id}`}>
                         <Upload className="w-3.5 h-3.5" /> Anexar
                       </Button>
                     </div>
                   </CardHeader>
+                  {expanded[l.id] && (
                   <CardContent className="pt-0 pb-4">
                     {leadDocs.length === 0 ? (
                       <p className="text-xs text-slate-400 italic">Nenhum documento enviado ainda</p>
@@ -209,6 +213,7 @@ const Documentos = ({ user, onLogout }) => {
                       </div>
                     )}
                   </CardContent>
+                  )}
                 </Card>
               );
             })}

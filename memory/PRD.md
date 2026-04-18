@@ -1,36 +1,40 @@
 # PRD - ImobCRM
 
+## Architecture (Feb/2026)
+- **Frontend**: React + Tailwind + Shadcn (/app/frontend)
+- **Backend**: FastAPI + Motor async (/app/backend/server.py)
+- **Database**: MongoDB (local cluster em `MONGO_URL` do .env)
+  - Collections: `empresas`, `usuarios`/`users`, `leads`, `sales`, `activities`, `documents`, `notifications`
+  - Sem ORM — Motor queries diretas
+  - Conexão via `motor.motor_asyncio.AsyncIOMotorClient(MONGO_URL)` + `db[DB_NAME]`
+- **Auth**: JWT via `passlib[bcrypt]` (auth.py)
+- **Storage**: documentos e avatars em base64 dentro do Mongo (até 8MB doc / 2MB avatar)
+
 ## Implemented
-- ✅ Sistema completo de multi-tenant por CNPJ + hierarquia Dono/Gerente/Corretor
-- ✅ Pipeline Kanban + drag-and-drop + 6 etapas (Lead Novo → Em Atendimento → Visita → Proposta → Fechado → Perdido)
-- ✅ Gamificação com revalidação ao voltar etapa
-- ✅ Comissões (atribuição ao owner no fechamento, imutável após)
-- ✅ Dashboard completo (Funil trapezoidal SVG, Weekly real, Leads por Etapa Live, Ranking real)
-- ✅ Gestão de Equipe + Menu de Ações (Edit/Delete/Change Gerente)
-- ✅ Coach IA GPT-4o (Emergent LLM Key)
-- ✅ Documentos reais (upload/download/delete base64 até 8MB)
-- ✅ Notificações automáticas Gerente/Dono (visit/proposal/closing do corretor)
-- ✅ Sidebar editável do lead (pencil toggle + save on-blur)
-- ✅ Cascade delete (leads → sales + activities + documents + notifications)
-- ✅ Formatação BRL global (R$ 4.700.000,00)
+- ✅ Multi-tenant por CNPJ + hierarquia Dono/Gerente/Corretor
+- ✅ Pipeline (6 etapas) + drag-and-drop + gamificação + revalidação
+- ✅ Comissões (atribuição ao owner + filtro defensivo + migração idempotente)
+- ✅ Dashboard (Funil SVG, Weekly, Leads por Etapa Live)
+- ✅ Gestão de Equipe + Reset Senha + Edit/Delete/Change Gerente
+- ✅ Coach IA GPT-4o
+- ✅ Documentos (upload real + Expand/Collapse por lead)
+- ✅ Notificações automáticas + página `/notificacoes` completa
+- ✅ Formatação BRL global
 - ✅ Máscara CPF
-- ✅ **Evolução Mar/2026 (seção 2)**:
-  - **Redefinição de senha pelo Dono**: endpoint `PUT /api/users/{id}/reset-password` + UI em Equipe (item "Redefinir senha" no kebab dropdown; dialog com input password visível + botão "Gerar senha"; após salvar, dialog exibe plaintext uma única vez com botão Copiar)
-  - Senhas são bcrypt-hashed (não recuperáveis), então "verificar" = definir nova senha e vê-la no momento
-  - Restrições: apenas Dono pode redefinir; Dono não pode redefinir outro Dono; Corretor/Gerente 403
-  - **Página `/notificacoes` completa**: lista + detalhe lado-a-lado, texto ampliado, "Abrir negócio", "Marcar todas lidas"
-  - **Bell no Header**: clique em item redireciona para `/notificacoes` com `state.selectedId` para abrir a notificação direto no detalhe + link "Ver todas"
+- ✅ **Evolução Mar/2026**:
+  - **Perfil do usuário** (`/perfil`): editar nome/email/telefone + upload de foto (avatar)
+  - Avatar clicável no Header → abre `/perfil`
+  - **Top Incorporadoras** (card Top 3 + tabela completa no Relatórios) com sales_count, total_vgv, ticket_medio, total_commission
+  - **Swap ordem** TM Visita → TM Fechamento (KPIs + tabela Performance)
+  - **Hide test users**: `@imobcrm.com` seeds marcados `hidden=true`, filtrados em `GET /users` (3 usuários visíveis vs 5 antes)
+  - **Cleanup CNPJ 62581732000170**: verificado — não existia na base
+  - Endpoint `POST /api/admin/cleanup-empresa` para deletar empresas por CNPJ (Dono-only)
 
 ## Credentials
 - DONO: adm@gmail.com / adm1234
 - GERENTE: gerente@gmail.com / gerente1234
 - CORRETOR: corretor@gmail.com / corretor1234
 
-## Backlog (P1)
-- WhatsApp Business API (Meta)
-- Google Calendar API
-
-## Backlog (P2)
-- WebSocket real (hoje polling 10s/60s)
-- Storage externo para arquivos grandes
-- PDF export de relatórios
+## Backlog
+- **P1**: WhatsApp Business API (Meta) / Google Calendar API
+- **P2**: WebSocket real / Storage externo / PDF export

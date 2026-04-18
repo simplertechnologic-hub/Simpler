@@ -4,8 +4,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { TrendingUp, Users, Eye, Clock, ChevronLeft, ChevronRight, Calendar, ArrowUpRight, ArrowDownRight, BarChart3 } from 'lucide-react';
+import { TrendingUp, Users, Eye, Clock, ChevronLeft, ChevronRight, Calendar, ArrowUpRight, ArrowDownRight, BarChart3, Building2, Award } from 'lucide-react';
 import { reportsAPI } from '@/services/api';
+import { formatBRL } from '@/lib/format';
 
 const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const FUNNEL_COLORS = { 'novo-lead': '#3B82F6', 'atendimento': '#F59E0B', 'visita': '#F97316', 'proposta': '#8B5CF6', 'fechado': '#10B981', 'perdido': '#EF4444' };
@@ -18,6 +19,7 @@ const Relatorios = ({ user, onLogout }) => {
   const [brokerId, setBrokerId] = useState('');
   const [dashboard, setDashboard] = useState(null);
   const [perfData, setPerfData] = useState([]);
+  const [incorporadoras, setIncorporadoras] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const isCorretor = user?.role === 'corretor';
@@ -26,12 +28,14 @@ const Relatorios = ({ user, onLogout }) => {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const [dr, pr] = await Promise.all([
+      const [dr, pr, ir] = await Promise.all([
         reportsAPI.dashboard(month, year, brokerId || undefined),
         isCorretor ? Promise.resolve({ data: [] }) : reportsAPI.performance(),
+        reportsAPI.topIncorporadoras().catch(() => ({ data: { incorporadoras: [] } })),
       ]);
       setDashboard(dr.data);
       setPerfData(pr.data);
+      setIncorporadoras(ir.data.incorporadoras || []);
     } catch (e) { console.error(e); }
     setLoading(false);
   }, [month, year, brokerId, isCorretor]);
@@ -125,15 +129,6 @@ const Relatorios = ({ user, onLogout }) => {
               <p className="text-xs lg:text-sm text-slate-500 mt-0.5">Visitas Realizadas</p>
             </CardContent>
           </Card>
-          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-tempo-fechamento">
-            <CardContent className="p-4 lg:p-5">
-              <div className="p-2 lg:p-2.5 rounded-xl bg-purple-50 w-fit mb-2 lg:mb-3">
-                <Clock className="w-4 h-4 lg:w-5 lg:h-5 text-purple-600" strokeWidth={1.8} />
-              </div>
-              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : (kpis.tempo_medio_fechamento ?? '—')}</div>
-              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">T.M. Fechamento (dias)</p>
-            </CardContent>
-          </Card>
           <Card className="border border-slate-200 shadow-sm" data-testid="kpi-tempo-visita">
             <CardContent className="p-4 lg:p-5">
               <div className="p-2 lg:p-2.5 rounded-xl bg-orange-50 w-fit mb-2 lg:mb-3">
@@ -141,6 +136,15 @@ const Relatorios = ({ user, onLogout }) => {
               </div>
               <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : (kpis.tempo_medio_visita ?? '—')}</div>
               <p className="text-xs lg:text-sm text-slate-500 mt-0.5">T.M. Visita (dias)</p>
+            </CardContent>
+          </Card>
+          <Card className="border border-slate-200 shadow-sm" data-testid="kpi-tempo-fechamento">
+            <CardContent className="p-4 lg:p-5">
+              <div className="p-2 lg:p-2.5 rounded-xl bg-purple-50 w-fit mb-2 lg:mb-3">
+                <Clock className="w-4 h-4 lg:w-5 lg:h-5 text-purple-600" strokeWidth={1.8} />
+              </div>
+              <div className="text-xl lg:text-3xl font-bold text-slate-900 tracking-tight">{loading ? '...' : (kpis.tempo_medio_fechamento ?? '—')}</div>
+              <p className="text-xs lg:text-sm text-slate-500 mt-0.5">T.M. Fechamento (dias)</p>
             </CardContent>
           </Card>
         </div>
@@ -221,8 +225,8 @@ const Relatorios = ({ user, onLogout }) => {
                         <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Visitas</th>
                         <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Fechamentos</th>
                         <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Taxa</th>
-                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">T.M. Fech.</th>
                         <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">T.M. Visita</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">T.M. Fech.</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -233,8 +237,8 @@ const Relatorios = ({ user, onLogout }) => {
                           <td className="py-3.5 px-4 text-sm text-center text-slate-700">{row.visitas}</td>
                           <td className="py-3.5 px-4 text-sm text-center font-semibold text-emerald-600">{row.fechamentos}</td>
                           <td className="py-3.5 px-4 text-sm text-center font-bold text-slate-900">{row.taxa_conversao}%</td>
-                          <td className="py-3.5 px-4 text-sm text-center text-slate-600">{row.tempo_medio_fechamento ?? '—'}</td>
                           <td className="py-3.5 px-4 text-sm text-center text-slate-600">{row.tempo_medio_visita ?? '—'}</td>
+                          <td className="py-3.5 px-4 text-sm text-center text-slate-600">{row.tempo_medio_fechamento ?? '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -252,6 +256,73 @@ const Relatorios = ({ user, onLogout }) => {
               <p className="text-sm text-slate-600">Seus dados individuais estão refletidos nos KPIs e gráficos acima.</p>
             </CardContent>
           </Card>
+        )}
+
+        {/* Top Incorporadoras — summary card (Top 3) */}
+        {incorporadoras.length > 0 && (
+          <>
+            <Card className="border border-slate-200 shadow-sm mt-6" data-testid="top-incorporadoras-card">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base font-semibold text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-blue-600" /> Top Incorporadoras
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {incorporadoras.slice(0, 3).map((inc, i) => {
+                    const medalBg = ['bg-amber-50 border-amber-200', 'bg-slate-50 border-slate-200', 'bg-orange-50 border-orange-200'][i];
+                    const medalColor = ['text-amber-600', 'text-slate-500', 'text-orange-700'][i];
+                    return (
+                      <div key={inc.developer} className={`p-4 rounded-xl border ${medalBg}`} data-testid={`top-inc-${i}`}>
+                        <div className="flex items-center gap-2 mb-2">
+                          <Award className={`w-5 h-5 ${medalColor}`} strokeWidth={2} />
+                          <span className={`text-xs font-bold uppercase tracking-wide ${medalColor}`}>{i + 1}º lugar</span>
+                        </div>
+                        <p className="text-sm font-bold text-slate-900 truncate">{inc.developer}</p>
+                        <div className="flex items-center gap-3 mt-2 text-xs">
+                          <span className="text-slate-600">{inc.sales_count} venda(s)</span>
+                          <span className="text-slate-900 font-semibold">{formatBRL(inc.total_vgv)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Ranking Incorporadoras — full table */}
+            <Card className="border border-slate-200 shadow-sm mt-4" data-testid="ranking-incorporadoras">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base font-semibold text-slate-900">Ranking de Incorporadoras</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-slate-200">
+                        <th className="text-left text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Incorporadora</th>
+                        <th className="text-center text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Vendas</th>
+                        <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">VGV Total</th>
+                        <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Ticket Médio</th>
+                        <th className="text-right text-xs font-bold uppercase tracking-wider text-slate-500 py-3 px-4">Comissão Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {incorporadoras.map((inc, idx) => (
+                        <tr key={inc.developer} className="border-b border-slate-100 hover:bg-slate-50 transition-colors" data-testid={`inc-row-${idx}`}>
+                          <td className="py-3.5 px-4 text-sm font-semibold text-slate-900">{inc.developer}</td>
+                          <td className="py-3.5 px-4 text-sm text-center text-slate-700">{inc.sales_count}</td>
+                          <td className="py-3.5 px-4 text-sm text-right font-bold text-slate-900">{formatBRL(inc.total_vgv)}</td>
+                          <td className="py-3.5 px-4 text-sm text-right text-slate-700">{formatBRL(inc.ticket_medio)}</td>
+                          <td className="py-3.5 px-4 text-sm text-right font-semibold text-emerald-600">{formatBRL(inc.total_commission)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </>
         )}
       </div>
     </Layout>
