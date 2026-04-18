@@ -135,6 +135,7 @@ export const usersAPI = {
   approve: (id) => api.put(`/users/${id}/approve`),
   reject: (id) => api.put(`/users/${id}/reject`),
   edit: (id, data) => api.put(`/users/${id}/edit`, data),
+  resetPassword: (id, newPassword) => api.put(`/users/${id}/reset-password`, { new_password: newPassword }),
   delete: (id) => api.delete(`/users/${id}`),
   getGerentes: () => api.get('/users/gerentes'),
 };

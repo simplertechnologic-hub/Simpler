@@ -601,6 +601,30 @@ async def edit_user(user_id: str, data: dict, current_user: dict = Depends(get_c
     updated = await db.users.find_one({"id": user_id}, {"_id": 0, "password": 0})
     return updated
 
+@api_router.put("/users/{user_id}/reset-password")
+async def reset_password(user_id: str, data: dict, current_user: dict = Depends(get_current_user)):
+    """Dono-only: set a new password for a gerente/corretor of the same empresa.
+    Returns the plaintext (just set) so the Dono can share/share securely.
+    Since passwords are bcrypt-hashed and non-recoverable, 'verificar' is implemented
+    as 'set & see what you just set'. Password min length: 6.
+    """
+    editor = await get_full_user(current_user["sub"])
+    target = await get_full_user(user_id)
+    if not editor or not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if editor["empresa_id"] != target["empresa_id"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if editor["role"] != "dono":
+        raise HTTPException(status_code=403, detail="Apenas o Dono pode redefinir senhas")
+    if target["role"] == "dono":
+        raise HTTPException(status_code=403, detail="Use 'Editar meus dados' para alterar a sua própria senha")
+    new_password = (data.get("new_password") or "").strip()
+    if len(new_password) < 6:
+        raise HTTPException(status_code=400, detail="Senha deve ter no mínimo 6 caracteres")
+    hashed = get_password_hash(new_password)
+    await db.users.update_one({"id": user_id}, {"$set": {"password": hashed}})
+    return {"status": "ok", "new_password": new_password, "user_id": user_id, "user_name": target.get("name")}
+
 @api_router.delete("/users/{user_id}")
 async def delete_user(user_id: str, current_user: dict = Depends(get_current_user)):
     editor = await get_full_user(current_user["sub"])

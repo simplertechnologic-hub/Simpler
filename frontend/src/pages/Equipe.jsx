@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { UserPlus, Crown, Users as UsersIcon, User, Check, X, Shield, MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import { UserPlus, Crown, Users as UsersIcon, User, Check, X, Shield, MoreVertical, Pencil, Trash2, Key, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { usersAPI } from '@/services/api';
 import axios from 'axios';
@@ -36,6 +36,10 @@ const Equipe = ({ user, onLogout }) => {
   const [editOpen, setEditOpen] = useState(false);
   const [editUser, setEditUser] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [pwdTarget, setPwdTarget] = useState(null);
+  const [pwdNew, setPwdNew] = useState('');
+  const [pwdShow, setPwdShow] = useState(false);
+  const [pwdSaved, setPwdSaved] = useState(null);
 
   const isDono = user?.role === 'dono';
   const isGerente = user?.role === 'gerente';
@@ -70,6 +74,28 @@ const Equipe = ({ user, onLogout }) => {
     } catch (e) {
       toast.error(e.response?.data?.detail || 'Erro ao atualizar');
     }
+  };
+
+  const handleResetPassword = async () => {
+    if (!pwdTarget) return;
+    if (pwdNew.length < 6) { toast.error('Senha deve ter no mínimo 6 caracteres'); return; }
+    try {
+      const r = await usersAPI.resetPassword(pwdTarget.id, pwdNew);
+      setPwdSaved({ name: r.data.user_name, password: r.data.new_password });
+      setPwdTarget(null);
+      setPwdNew('');
+      toast.success('Senha redefinida!');
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Erro ao redefinir');
+    }
+  };
+
+  const openPwdDialog = (u) => {
+    // Generate a random 8-char password as default suggestion
+    const rand = Math.random().toString(36).slice(-8);
+    setPwdNew(rand);
+    setPwdShow(true);
+    setPwdTarget(u);
   };
 
   const handleConfirmDelete = async () => {
@@ -270,10 +296,15 @@ const Equipe = ({ user, onLogout }) => {
                           <MoreVertical className="w-3.5 h-3.5" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-40">
+                      <DropdownMenuContent align="end" className="w-44">
                         <DropdownMenuItem onClick={() => openEdit(u)} data-testid={`edit-user-${u.id}`}>
                           <Pencil className="w-3.5 h-3.5 mr-2" /> Editar usuário
                         </DropdownMenuItem>
+                        {isDono && u.role !== 'dono' && (
+                          <DropdownMenuItem onClick={() => openPwdDialog(u)} data-testid={`reset-pwd-${u.id}`}>
+                            <Key className="w-3.5 h-3.5 mr-2" /> Redefinir senha
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           onClick={() => setDeleteTarget(u)}
@@ -412,6 +443,80 @@ const Equipe = ({ user, onLogout }) => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        {/* Reset Password Dialog */}
+        <Dialog open={!!pwdTarget} onOpenChange={(v) => !v && setPwdTarget(null)}>
+          <DialogContent data-testid="reset-password-dialog">
+            <DialogHeader>
+              <DialogTitle>Redefinir senha — {pwdTarget?.name}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 pt-2">
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+                <strong>Importante:</strong> senhas são armazenadas com criptografia one-way (bcrypt), então não é possível "ver" a senha atual.
+                Defina uma nova senha aqui — ela será exibida para você uma única vez ao salvar.
+              </div>
+              <div className="space-y-2">
+                <Label>Nova senha (mín 6 caracteres)</Label>
+                <div className="relative">
+                  <Input
+                    type={pwdShow ? 'text' : 'password'}
+                    value={pwdNew}
+                    onChange={e => setPwdNew(e.target.value)}
+                    className="pr-10"
+                    data-testid="new-password-input"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPwdShow(v => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+                    aria-label={pwdShow ? 'Ocultar' : 'Mostrar'}
+                    data-testid="toggle-password-visibility"
+                  >
+                    {pwdShow ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setPwdNew(Math.random().toString(36).slice(-8)); setPwdShow(true); }}
+                  className="text-xs text-blue-600 hover:underline"
+                  data-testid="generate-password-btn"
+                >
+                  Gerar senha aleatória
+                </button>
+              </div>
+              <Button className="w-full bg-blue-600 hover:bg-blue-700 text-white" onClick={handleResetPassword} data-testid="confirm-reset-password">
+                Salvar nova senha
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {/* Saved Password Display */}
+        <Dialog open={!!pwdSaved} onOpenChange={(v) => !v && setPwdSaved(null)}>
+          <DialogContent data-testid="saved-password-dialog">
+            <DialogHeader>
+              <DialogTitle>Senha redefinida com sucesso</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 pt-2">
+              <p className="text-sm text-slate-600">
+                Nova senha de <strong>{pwdSaved?.name}</strong>:
+              </p>
+              <div className="p-4 bg-slate-900 text-white font-mono text-lg tracking-wider rounded-lg text-center select-all" data-testid="revealed-password">
+                {pwdSaved?.password}
+              </div>
+              <p className="text-xs text-slate-500">
+                ⚠️ Copie ou envie essa senha agora com segurança — ela não será exibida novamente.
+              </p>
+              <Button
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                onClick={() => { navigator.clipboard.writeText(pwdSaved?.password || ''); toast.success('Copiado!'); }}
+                data-testid="copy-password-btn"
+              >
+                Copiar senha
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
 
         {users.length === 0 && !loading && (
           <div className="text-center py-16">

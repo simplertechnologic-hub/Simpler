@@ -15,6 +15,7 @@ import Ranking from '@/pages/Ranking';
 import Comissoes from '@/pages/Comissoes';
 import CoachIA from '@/pages/CoachIA';
 import Equipe from '@/pages/Equipe';
+import Notificacoes from '@/pages/Notificacoes';
 
 function App() {
   const [user, setUser] = useState(null);
@@ -60,7 +61,7 @@ function App() {
           <Route path="/comissoes" element={<ProtectedRoute><Comissoes user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/coach" element={<ProtectedRoute><CoachIA user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/equipe" element={<ProtectedRoute roles={['dono', 'gerente']}><Equipe user={user} onLogout={handleLogout} /></ProtectedRoute>} />
-          <Route path="/notificacoes" element={<ProtectedRoute><NotificacoesPlaceholder user={user} onLogout={handleLogout} /></ProtectedRoute>} />
+          <Route path="/notificacoes" element={<ProtectedRoute><Notificacoes user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/configuracoes" element={<ProtectedRoute><ConfiguracoesPlaceholder user={user} onLogout={handleLogout} /></ProtectedRoute>} />
         </Routes>
       </BrowserRouter>

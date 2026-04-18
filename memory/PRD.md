@@ -1,23 +1,25 @@
 # PRD - ImobCRM
 
 ## Implemented
-- ✅ Relatórios + Responsivo + Hierarquia + Dashboard Realtime
-- ✅ Pipeline Colaborativo + Gamificação + Revalidação
-- ✅ Comissão + Atribuição ao Owner + Migração idempotente
-- ✅ Gestão de Equipe — Menu de Ações (Edit/Delete/Change Gerente) + auto-gerenciamento Dono
-- ✅ Dashboard Inicial Completo (Funil trapezoidal SVG, Weekly, Feed, Ranking)
-- ✅ Formatação BRL global (R$ 4.700.000,00)
+- ✅ Sistema completo de multi-tenant por CNPJ + hierarquia Dono/Gerente/Corretor
+- ✅ Pipeline Kanban + drag-and-drop + 6 etapas (Lead Novo → Em Atendimento → Visita → Proposta → Fechado → Perdido)
+- ✅ Gamificação com revalidação ao voltar etapa
+- ✅ Comissões (atribuição ao owner no fechamento, imutável após)
+- ✅ Dashboard completo (Funil trapezoidal SVG, Weekly real, Leads por Etapa Live, Ranking real)
+- ✅ Gestão de Equipe + Menu de Ações (Edit/Delete/Change Gerente)
 - ✅ Coach IA GPT-4o (Emergent LLM Key)
-- ✅ **Evolução Mar/2026**:
-  - Card do Pipeline clica → redireciona para /negocio/{id}#observacoes (scroll automático)
-  - Botão "Excluir Lead" no NegocioDetalhe apenas quando status === 'perdido' (confirmação antes)
-  - Upload real de documentos (base64 em MongoDB, até 8MB) em Documentos + no próprio NegocioDetalhe (box Anexos)
-    - Lista, download, exclusão vinculados ao lead, com cascade delete no lead
-  - Notificações para Gerente/Dono quando corretor executa visit/proposal/closing (salvos em db.notifications, Header Bell unifica inbox + leads parados)
-  - Endpoint `/notifications-feed` com markRead
-  - Sidebar editável em NegocioDetalhe (pencil toggle → edita nome, telefone, email, CPF, origem, imóvel, observações inline com save on blur)
-  - Máscara de CPF (000.000.000-00) no cadastro e no edit (Pipeline e NegocioDetalhe)
-  - Dashboard Leads-por-Etapa em tempo real (polling 10s) com badge "Live"
+- ✅ Documentos reais (upload/download/delete base64 até 8MB)
+- ✅ Notificações automáticas Gerente/Dono (visit/proposal/closing do corretor)
+- ✅ Sidebar editável do lead (pencil toggle + save on-blur)
+- ✅ Cascade delete (leads → sales + activities + documents + notifications)
+- ✅ Formatação BRL global (R$ 4.700.000,00)
+- ✅ Máscara CPF
+- ✅ **Evolução Mar/2026 (seção 2)**:
+  - **Redefinição de senha pelo Dono**: endpoint `PUT /api/users/{id}/reset-password` + UI em Equipe (item "Redefinir senha" no kebab dropdown; dialog com input password visível + botão "Gerar senha"; após salvar, dialog exibe plaintext uma única vez com botão Copiar)
+  - Senhas são bcrypt-hashed (não recuperáveis), então "verificar" = definir nova senha e vê-la no momento
+  - Restrições: apenas Dono pode redefinir; Dono não pode redefinir outro Dono; Corretor/Gerente 403
+  - **Página `/notificacoes` completa**: lista + detalhe lado-a-lado, texto ampliado, "Abrir negócio", "Marcar todas lidas"
+  - **Bell no Header**: clique em item redireciona para `/notificacoes` com `state.selectedId` para abrir a notificação direto no detalhe + link "Ver todas"
 
 ## Credentials
 - DONO: adm@gmail.com / adm1234
@@ -29,6 +31,6 @@
 - Google Calendar API
 
 ## Backlog (P2)
-- Exportação PDF dos Relatórios
-- WebSocket real (hoje polling)
-- Storage externo para arquivos grandes (hoje base64 limite 8MB)
+- WebSocket real (hoje polling 10s/60s)
+- Storage externo para arquivos grandes
+- PDF export de relatórios

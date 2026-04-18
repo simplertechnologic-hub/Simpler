@@ -102,7 +102,7 @@ const Header = ({ user, onMenuClick }) => {
                         try { await notificationsAPI.markRead(n.id); } catch (e) { /* silent */ }
                       }
                       setOpen(false);
-                      if (n.lead_id) navigate(`/negocios/${n.lead_id}`);
+                      navigate('/notificacoes', { state: { selectedId: n.id } });
                       load();
                     }}
                     className="w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-slate-50 border-b border-slate-100 last:border-0 transition-colors"
@@ -116,6 +116,13 @@ const Header = ({ user, onMenuClick }) => {
                   </button>
                 ))}
               </div>
+              <button
+                onClick={() => { setOpen(false); navigate('/notificacoes'); }}
+                className="w-full px-4 py-2 text-xs font-medium text-blue-600 hover:bg-blue-50 border-t border-slate-100 text-center transition-colors"
+                data-testid="see-all-notifications"
+              >
+                Ver todas as notificações
+              </button>
             </div>
           )}
         </div>
