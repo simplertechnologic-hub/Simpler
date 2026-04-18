@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { authAPI } from '@/services/api';
 
@@ -32,8 +31,6 @@ const Login = ({ onLogin }) => {
       setLoading(false);
     }
   };
-
-  const roleLabels = { dono: 'Dono', gerente: 'Gerente', corretor: 'Corretor' };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-4">
@@ -65,15 +62,6 @@ const Login = ({ onLogin }) => {
             Não tem conta?{' '}
             <Link to="/register" className="text-blue-600 hover:text-blue-700 font-medium">Criar conta</Link>
           </p>
-
-          <div className="mt-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2">Contas de Teste</p>
-            <div className="space-y-1.5 text-xs text-slate-600">
-              <div className="flex items-center gap-2"><Badge className="bg-amber-100 text-amber-700 text-[9px] px-1.5">DONO</Badge> adm@gmail.com / adm1234</div>
-              <div className="flex items-center gap-2"><Badge className="bg-blue-100 text-blue-700 text-[9px] px-1.5">GERENTE</Badge> gerente@gmail.com / gerente1234</div>
-              <div className="flex items-center gap-2"><Badge className="bg-emerald-100 text-emerald-700 text-[9px] px-1.5">CORRETOR</Badge> corretor@gmail.com / corretor1234</div>
-            </div>
-          </div>
         </CardContent>
       </Card>
     </div>

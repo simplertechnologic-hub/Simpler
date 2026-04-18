@@ -1,10 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { TrendingUp, Users, Eye, Clock, ChevronLeft, ChevronRight, Calendar, ArrowUpRight, ArrowDownRight, BarChart3, Building2, Award } from 'lucide-react';
+import { TrendingUp, Users, Eye, Clock, ChevronLeft, ChevronRight, Calendar, ArrowUpRight, ArrowDownRight, BarChart3, Building2, Award, FileDown } from 'lucide-react';
+import { toast } from 'sonner';
+import html2canvas from 'html2canvas';
+import jsPDF from 'jspdf';
 import { reportsAPI } from '@/services/api';
 import { formatBRL } from '@/lib/format';
 
@@ -24,6 +27,46 @@ const Relatorios = ({ user, onLogout }) => {
 
   const isCorretor = user?.role === 'corretor';
   const isCurrentMonth = month === (now.getMonth() + 1) && year === now.getFullYear();
+  const reportRef = useRef(null);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportPDF = async () => {
+    if (!reportRef.current) return;
+    setExporting(true);
+    try {
+      const el = reportRef.current;
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#F8FAFC',
+        windowWidth: el.scrollWidth,
+        windowHeight: el.scrollHeight,
+      });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pdfW = pdf.internal.pageSize.getWidth();
+      const pdfH = pdf.internal.pageSize.getHeight();
+      const imgW = pdfW;
+      const imgH = (canvas.height * imgW) / canvas.width;
+      let heightLeft = imgH;
+      let position = 0;
+      pdf.addImage(imgData, 'PNG', 0, position, imgW, imgH);
+      heightLeft -= pdfH;
+      while (heightLeft > 0) {
+        position -= pdfH;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgW, imgH);
+        heightLeft -= pdfH;
+      }
+      pdf.save(`relatorio-${MONTH_NAMES[month - 1]}-${year}.pdf`);
+      toast.success('Relatório exportado em PDF');
+    } catch (err) {
+      console.error(err);
+      toast.error('Falha ao exportar PDF');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -61,10 +104,23 @@ const Relatorios = ({ user, onLogout }) => {
     <Layout user={user} onLogout={onLogout}>
       <div className="p-4 sm:p-6 lg:p-8 animate-fade-in">
         {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="relatorios-title">Relatório Geral</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Análise completa de performance da operação</p>
+        <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight" data-testid="relatorios-title">Relatório Geral</h1>
+            <p className="text-sm text-slate-500 mt-0.5">Análise completa de performance da operação</p>
+          </div>
+          <Button
+            onClick={handleExportPDF}
+            disabled={exporting || loading}
+            className="bg-slate-900 hover:bg-slate-800 text-white h-9 gap-2 text-xs font-semibold"
+            data-testid="export-pdf-button"
+          >
+            <FileDown className="w-4 h-4" />
+            {exporting ? 'Gerando...' : 'Exportar PDF'}
+          </Button>
         </div>
+
+        <div ref={reportRef}>
 
         {/* Filters Bar */}
         <div className="flex flex-wrap items-center gap-3 mb-6 p-3 bg-white rounded-xl border border-slate-200" data-testid="filters-bar">
@@ -289,6 +345,7 @@ const Relatorios = ({ user, onLogout }) => {
             </CardContent>
           </Card>
         )}
+        </div>
       </div>
     </Layout>
   );

@@ -33,6 +33,8 @@ Build a modern, scalable, multi-tenant Real Estate CRM SaaS with:
 - Legacy commissions migration
 
 ## Changelog (recent)
+- [2026-04-18] Added "Exportar PDF" button on Relatórios page (html2canvas + jsPDF, multi-page A4).
+- [2026-04-18] Removed "Contas de Teste" section from Login screen (test users retained in DB, only hidden from UI).
 - [2026-04-18] Removed "Ranking de Incorporadoras" table from Relatórios (Top Incorporadoras card preserved).
 
 ## Backlog
@@ -41,7 +43,6 @@ Build a modern, scalable, multi-tenant Real Estate CRM SaaS with:
 - Real WhatsApp Business API (Meta) integration
 ### P2
 - "Alterar Senha" in user Profile with current password confirmation
-- PDF export for Reports
 - Órulo API integration for property synchronization
 ### Technical Debt
 - Refactor `server.py` (>1700 lines) into modular routers under `/app/backend/routes/`
