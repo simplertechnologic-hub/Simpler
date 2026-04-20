@@ -55,8 +55,8 @@ const Header = ({ user, onMenuClick }) => {
         </button>
 
         <div className="lg:hidden flex items-center gap-2">
-          <div className="w-7 h-7 bg-blue-600 rounded-lg flex items-center justify-center text-white text-[10px] font-bold">IM</div>
-          <span className="text-sm font-semibold text-slate-900">ImobCRM</span>
+          <img src="/logo.png" alt="Simpler" className="w-7 h-7 rounded-lg object-contain bg-white" />
+          <span className="text-sm font-semibold text-slate-900">Simpler</span>
         </div>
 
         <div className="relative w-full max-w-md hidden md:block">

@@ -116,8 +116,8 @@ const Register = () => {
             </button>
           )}
           <div className="flex items-center justify-center gap-2.5">
-            <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center text-white text-sm font-bold">IM</div>
-            <h1 className="text-2xl font-bold text-slate-900">ImobCRM</h1>
+            <img src="/logo.png" alt="Simpler" className="w-10 h-10 object-contain" />
+            <h1 className="text-2xl font-bold text-slate-900">Simpler</h1>
           </div>
           <CardTitle className="text-lg">
             {step === 1 && 'Escolha seu perfil'}

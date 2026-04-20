@@ -42,12 +42,12 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed, onNavClick }) => {
       <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between'} px-5 h-16`}>
         {!collapsed && (
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white text-sm font-bold">IM</div>
-            <span className="text-white font-semibold text-base tracking-tight">ImobCRM</span>
+            <img src="/logo.png" alt="Simpler" className="w-8 h-8 rounded-lg object-contain bg-white p-0.5" />
+            <span className="text-white font-semibold text-base tracking-tight">Simpler</span>
           </div>
         )}
         {collapsed && (
-          <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white text-sm font-bold">IM</div>
+          <img src="/logo.png" alt="Simpler" className="w-8 h-8 rounded-lg object-contain bg-white p-0.5" />
         )}
         {/* Close button on mobile, collapse on desktop */}
         <button
