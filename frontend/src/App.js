@@ -17,6 +17,8 @@ import CoachIA from '@/pages/CoachIA';
 import Equipe from '@/pages/Equipe';
 import Notificacoes from '@/pages/Notificacoes';
 import Perfil from '@/pages/Perfil';
+import Agenda from '@/pages/Agenda';
+import ReminderWatcher from '@/components/ReminderWatcher';
 
 function App() {
   const [user, setUser] = useState(null);
@@ -53,6 +55,7 @@ function App() {
           <Route path="/register" element={!user ? <Register /> : <Navigate to="/" />} />
           <Route path="/" element={<ProtectedRoute><Dashboard user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/pipeline" element={<ProtectedRoute><Pipeline user={user} onLogout={handleLogout} /></ProtectedRoute>} />
+          <Route path="/agenda" element={<ProtectedRoute><Agenda user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/negocios" element={<ProtectedRoute><Negocios user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/negocios/:id" element={<ProtectedRoute><NegocioDetalhe user={user} onLogout={handleLogout} /></ProtectedRoute>} />
           <Route path="/documentos" element={<ProtectedRoute><Documentos user={user} onLogout={handleLogout} /></ProtectedRoute>} />
@@ -67,6 +70,7 @@ function App() {
           <Route path="/configuracoes" element={<ProtectedRoute><ConfiguracoesPlaceholder user={user} onLogout={handleLogout} /></ProtectedRoute>} />
         </Routes>
       </BrowserRouter>
+      {user && <ReminderWatcher />}
       <Toaster position="top-right" richColors />
     </div>
   );

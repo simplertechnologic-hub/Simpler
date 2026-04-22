@@ -33,6 +33,8 @@ Build a modern, scalable, multi-tenant Real Estate CRM SaaS with:
 - Legacy commissions migration
 
 ## Changelog (recent)
+- [2026-04-22] **Phase 1 — Agenda Inteligente** entregue: página `/agenda` (calendário mensal/semanal + lista de tarefas do dia + filtros Hoje/Atrasadas/Próx 7 dias/Minhas/Equipe), CRUD completo, prioridades com cores, destaque de atrasadas + indicadores no calendário. Novos endpoints: `POST/GET/PUT/DELETE /api/tasks`, `POST /api/tasks/{id}/complete`, `GET /api/tasks/calendar`, `GET /api/tasks/reminders`. `ReminderWatcher` component faz polling a cada 60s e dispara toasts para lembretes (1h / 10min / no horário / atrasada). Phase 2 (Google Calendar sync) pendente de credenciais OAuth.
+- [2026-04-20] Rebrand ImobCRM → Simpler (logo nova em `/public/logo.png`, nome em Sidebar/Header/Login/Register, title da aba).
 - [2026-04-18] Added two new charts on Relatórios: "Regiões mais vendidas" (horizontal bar) and "Média de VGV Mensal" (KPI card). Backed by new endpoints `/api/reports/top-regioes` and `/api/reports/vgv-monthly-average` (role-scoped, month/year filter, auto-refresh every 30s).
 - [2026-04-18] Fixed "Leads por Etapa" chart on Dashboard: new endpoint `/api/dashboard/leads-by-stage` returns non-cumulative counts (each lead counts only in its current status). Added "Perdido" stage and real-time polling refresh.
 - [2026-04-18] Added "Exportar PDF" button on Relatórios page (html2canvas + jsPDF, multi-page A4).
@@ -41,7 +43,7 @@ Build a modern, scalable, multi-tenant Real Estate CRM SaaS with:
 
 ## Backlog
 ### P1
-- Real Google Calendar API integration for visit scheduling
+- **Phase 2 — Google Calendar sync** (aguardando Client ID + Client Secret OAuth do Google Cloud)
 - Real WhatsApp Business API (Meta) integration
 ### P2
 - "Alterar Senha" in user Profile with current password confirmation

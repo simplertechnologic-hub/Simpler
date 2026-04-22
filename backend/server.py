@@ -120,6 +120,26 @@ class ImovelCreate(BaseModel):
     description: Optional[str] = None
     images: Optional[list] = None
 
+class TaskCreate(BaseModel):
+    title: str
+    description: Optional[str] = None
+    start_datetime: str  # ISO 8601
+    end_datetime: Optional[str] = None
+    priority: str = "media"  # baixa | media | alta
+    status: str = "pendente"  # pendente | em_andamento | concluido
+    assignee_id: Optional[str] = None  # defaults to self
+    lead_id: Optional[str] = None
+
+class TaskUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    start_datetime: Optional[str] = None
+    end_datetime: Optional[str] = None
+    priority: Optional[str] = None
+    status: Optional[str] = None
+    assignee_id: Optional[str] = None
+    lead_id: Optional[str] = None
+
 # ============ HIERARCHY HELPERS ============
 async def get_full_user(user_id: str):
     """Get full user doc from DB"""
@@ -1851,6 +1871,236 @@ async def cleanup_empresa(data: dict, current_user: dict = Depends(get_current_u
 @api_router.get("/")
 async def root():
     return {"message": "ImobCRM API"}
+
+# ============ TASKS / AGENDA ============
+VALID_PRIORITIES = {"baixa", "media", "alta"}
+VALID_STATUSES = {"pendente", "em_andamento", "concluido"}
+
+async def build_task_query(current_user: dict) -> dict:
+    """Scope tasks by role. Tasks live on empresa + assignee/creator level.
+    Dono sees all empresa tasks; Gerente sees team+self; Corretor sees only
+    tasks where assignee_id = self OR creator_id = self."""
+    user_doc = await get_full_user(current_user["sub"])
+    if not user_doc:
+        return {"assignee_id": current_user["sub"]}
+    empresa_id = user_doc.get("empresa_id")
+    role = user_doc.get("role")
+    if role == "dono":
+        return {"empresa_id": empresa_id}
+    if role == "gerente":
+        team_ids = await get_team_broker_ids(user_doc)
+        return {"empresa_id": empresa_id, "$or": [{"assignee_id": {"$in": team_ids}}, {"creator_id": {"$in": team_ids}}]}
+    return {"empresa_id": empresa_id, "$or": [{"assignee_id": current_user["sub"]}, {"creator_id": current_user["sub"]}]}
+
+async def _enrich_tasks(items: list) -> list:
+    """Add assignee_name + creator_name fields for UI convenience."""
+    ids = set()
+    for t in items:
+        if t.get("assignee_id"):
+            ids.add(t["assignee_id"])
+        if t.get("creator_id"):
+            ids.add(t["creator_id"])
+    if not ids:
+        return items
+    users = await db.users.find({"id": {"$in": list(ids)}}, {"_id": 0, "id": 1, "name": 1}).to_list(500)
+    name_map = {u["id"]: u["name"] for u in users}
+    for t in items:
+        t["assignee_name"] = name_map.get(t.get("assignee_id"), "—")
+        t["creator_name"] = name_map.get(t.get("creator_id"), "—")
+    return items
+
+@api_router.post("/tasks")
+async def create_task(data: TaskCreate, current_user: dict = Depends(get_current_user)):
+    user_doc = await get_full_user(current_user["sub"])
+    if not user_doc:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    priority = data.priority if data.priority in VALID_PRIORITIES else "media"
+    status_v = data.status if data.status in VALID_STATUSES else "pendente"
+    assignee_id = data.assignee_id or current_user["sub"]
+    # Validate assignee belongs to same empresa & role scope allows assignment
+    assignee = await db.users.find_one({"id": assignee_id, "empresa_id": user_doc.get("empresa_id")}, {"_id": 0, "id": 1})
+    if not assignee:
+        raise HTTPException(status_code=400, detail="Responsável inválido")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "id": str(uuid.uuid4()),
+        "empresa_id": user_doc.get("empresa_id"),
+        "creator_id": current_user["sub"],
+        "assignee_id": assignee_id,
+        "title": data.title.strip(),
+        "description": (data.description or "").strip(),
+        "start_datetime": data.start_datetime,
+        "end_datetime": data.end_datetime,
+        "priority": priority,
+        "status": status_v,
+        "lead_id": data.lead_id,
+        "reminders_sent": [],  # ["1h", "10m", "due", "overdue"]
+        "completed_at": None,
+        "created_at": now_iso,
+        "updated_at": now_iso,
+    }
+    await db.tasks.insert_one(doc)
+    doc.pop("_id", None)
+    enriched = await _enrich_tasks([doc])
+    return enriched[0]
+
+@api_router.get("/tasks")
+async def list_tasks(
+    filter: Optional[str] = None,  # today | overdue | next7 | mine | team
+    date_from: Optional[str] = None,  # ISO date (yyyy-mm-dd)
+    date_to: Optional[str] = None,
+    status: Optional[str] = None,
+    current_user: dict = Depends(get_current_user),
+):
+    query = await build_task_query(current_user)
+    now = datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    today_end = now.replace(hour=23, minute=59, second=59, microsecond=999999).isoformat()
+    if filter == "today":
+        query["start_datetime"] = {"$gte": today_start, "$lte": today_end}
+    elif filter == "overdue":
+        query["start_datetime"] = {"$lt": now.isoformat()}
+        query["status"] = {"$ne": "concluido"}
+    elif filter == "next7":
+        end = (now + timedelta(days=7)).replace(hour=23, minute=59, second=59).isoformat()
+        query["start_datetime"] = {"$gte": now.isoformat(), "$lte": end}
+    elif filter == "mine":
+        query["assignee_id"] = current_user["sub"]
+    # filter == "team" falls through and uses role-scoped base query
+
+    if date_from or date_to:
+        rng = query.get("start_datetime") or {}
+        if date_from:
+            rng["$gte"] = f"{date_from}T00:00:00+00:00"
+        if date_to:
+            rng["$lte"] = f"{date_to}T23:59:59+00:00"
+        query["start_datetime"] = rng
+    if status and status in VALID_STATUSES:
+        query["status"] = status
+    items = await db.tasks.find(query, {"_id": 0}).sort("start_datetime", 1).to_list(1000)
+    items = await _enrich_tasks(items)
+    return items
+
+@api_router.get("/tasks/calendar")
+async def calendar_counts(month: int, year: int, current_user: dict = Depends(get_current_user)):
+    """Return counts & overdue flag per day in the given month (role-scoped)."""
+    query = await build_task_query(current_user)
+    start = f"{year:04d}-{month:02d}-01T00:00:00+00:00"
+    em = month + 1
+    ey = year
+    if em > 12:
+        em = 1
+        ey += 1
+    end = f"{ey:04d}-{em:02d}-01T00:00:00+00:00"
+    query["start_datetime"] = {"$gte": start, "$lt": end}
+    items = await db.tasks.find(query, {"_id": 0, "start_datetime": 1, "status": 1}).to_list(5000)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    by_day = {}
+    for t in items:
+        d = (t.get("start_datetime") or "")[:10]
+        if not d:
+            continue
+        agg = by_day.setdefault(d, {"date": d, "count": 0, "overdue": 0})
+        agg["count"] += 1
+        if t.get("status") != "concluido" and t.get("start_datetime", "") < now_iso:
+            agg["overdue"] += 1
+    return {"days": list(by_day.values())}
+
+@api_router.get("/tasks/reminders")
+async def pending_reminders(current_user: dict = Depends(get_current_user)):
+    """Tasks for the current user that need an alert (1h, 10m, due, overdue).
+    Uses reminders_sent to avoid duplicates.
+    Returns a list of {task, trigger} pairs and marks them as sent atomically."""
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    # Only alert for tasks where current user is assignee (personal alerts)
+    base = {
+        "assignee_id": current_user["sub"],
+        "status": {"$ne": "concluido"},
+    }
+    items = await db.tasks.find(base, {"_id": 0}).to_list(500)
+    triggers = []
+    for t in items:
+        start = t.get("start_datetime")
+        if not start:
+            continue
+        try:
+            t_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        except Exception:
+            continue
+        delta = (t_dt - now).total_seconds()
+        sent = set(t.get("reminders_sent") or [])
+        trigger = None
+        # Overdue (first time)
+        if delta < -60 and "overdue" not in sent:
+            trigger = "overdue"
+        elif -60 <= delta <= 60 and "due" not in sent:
+            trigger = "due"
+        elif 60 < delta <= 600 and "10m" not in sent:  # 10 min window
+            trigger = "10m"
+        elif 600 < delta <= 3600 and "1h" not in sent:  # 1h window
+            trigger = "1h"
+        if trigger:
+            sent.add(trigger)
+            await db.tasks.update_one({"id": t["id"]}, {"$set": {"reminders_sent": list(sent), "updated_at": now_iso}})
+            triggers.append({"task": t, "trigger": trigger})
+    return {"reminders": triggers}
+
+@api_router.get("/tasks/{task_id}")
+async def get_task(task_id: str, current_user: dict = Depends(get_current_user)):
+    base = await build_task_query(current_user)
+    doc = await db.tasks.find_one({**base, "id": task_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Tarefa não encontrada")
+    enriched = await _enrich_tasks([doc])
+    return enriched[0]
+
+@api_router.put("/tasks/{task_id}")
+async def update_task(task_id: str, data: TaskUpdate, current_user: dict = Depends(get_current_user)):
+    base = await build_task_query(current_user)
+    existing = await db.tasks.find_one({**base, "id": task_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Tarefa não encontrada")
+    update = {}
+    for k, v in data.model_dump(exclude_unset=True).items():
+        if v is None:
+            continue
+        if k == "priority" and v not in VALID_PRIORITIES:
+            continue
+        if k == "status" and v not in VALID_STATUSES:
+            continue
+        update[k] = v
+    # If start_datetime changed, reset reminders
+    if "start_datetime" in update and update["start_datetime"] != existing.get("start_datetime"):
+        update["reminders_sent"] = []
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    if update.get("status") == "concluido" and existing.get("status") != "concluido":
+        update["completed_at"] = datetime.now(timezone.utc).isoformat()
+    await db.tasks.update_one({"id": task_id}, {"$set": update})
+    doc = await db.tasks.find_one({"id": task_id}, {"_id": 0})
+    enriched = await _enrich_tasks([doc])
+    return enriched[0]
+
+@api_router.delete("/tasks/{task_id}")
+async def delete_task(task_id: str, current_user: dict = Depends(get_current_user)):
+    base = await build_task_query(current_user)
+    existing = await db.tasks.find_one({**base, "id": task_id}, {"_id": 0, "id": 1})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Tarefa não encontrada")
+    await db.tasks.delete_one({"id": task_id})
+    return {"status": "ok"}
+
+@api_router.post("/tasks/{task_id}/complete")
+async def complete_task(task_id: str, current_user: dict = Depends(get_current_user)):
+    base = await build_task_query(current_user)
+    existing = await db.tasks.find_one({**base, "id": task_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Tarefa não encontrada")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await db.tasks.update_one({"id": task_id}, {"$set": {"status": "concluido", "completed_at": now_iso, "updated_at": now_iso}})
+    doc = await db.tasks.find_one({"id": task_id}, {"_id": 0})
+    enriched = await _enrich_tasks([doc])
+    return enriched[0]
 
 # ============ SETUP ============
 app.include_router(api_router)

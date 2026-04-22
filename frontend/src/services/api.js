@@ -123,6 +123,22 @@ export const dashboardAPI = {
   leadsByStage: () => api.get('/dashboard/leads-by-stage'),
 };
 
+export const tasksAPI = {
+  list: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') qs.append(k, v); });
+    const s = qs.toString();
+    return api.get(`/tasks${s ? '?' + s : ''}`);
+  },
+  calendar: (month, year) => api.get(`/tasks/calendar?month=${month}&year=${year}`),
+  reminders: () => api.get('/tasks/reminders'),
+  get: (id) => api.get(`/tasks/${id}`),
+  create: (data) => api.post('/tasks', data),
+  update: (id, data) => api.put(`/tasks/${id}`, data),
+  remove: (id) => api.delete(`/tasks/${id}`),
+  complete: (id) => api.post(`/tasks/${id}/complete`),
+};
+
 export const notificationsAPI = {
   get: () => api.get('/notifications'),
   feed: () => api.get('/notifications-feed'),

@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, GitBranch, Users, Handshake, FileText, Home,
-  BarChart3, Trophy, DollarSign, Brain, Bell, Settings, LogOut, ChevronLeft, X
+  BarChart3, Trophy, DollarSign, Brain, Bell, Settings, LogOut, ChevronLeft, X, CalendarDays
 } from 'lucide-react';
 
 const Sidebar = ({ user, onLogout, collapsed, setCollapsed, onNavClick }) => {
@@ -12,6 +12,7 @@ const Sidebar = ({ user, onLogout, collapsed, setCollapsed, onNavClick }) => {
   const mainNav = [
     { path: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/pipeline', label: 'Pipeline', icon: GitBranch, roles: ['dono', 'gerente', 'corretor'] },
+    { path: '/agenda', label: 'Agenda', icon: CalendarDays, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/negocios', label: 'Negócios', icon: Handshake, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/documentos', label: 'Documentos', icon: FileText, roles: ['dono', 'gerente', 'corretor'] },
     { path: '/imoveis', label: 'Imóveis', icon: Home, roles: ['dono', 'gerente', 'corretor'] },
