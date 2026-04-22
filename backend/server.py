@@ -1055,6 +1055,18 @@ async def create_sale(data: SaleCreate, current_user: dict = Depends(get_current
     # ALWAYS recalculate commission fresh from current vgv * rate (no accumulation)
     commission_amount = data.vgv * data.commission_rate / 100
 
+    # Derive the attribution MONTH/YEAR from the closing/signature date, so commissions
+    # appear in the month the sale was ACTUALLY closed (not the current month).
+    def _parse_month_year(iso_str):
+        if not iso_str:
+            return now.month, now.year
+        try:
+            dt = datetime.fromisoformat(str(iso_str).replace("Z", "+00:00"))
+            return dt.month, dt.year
+        except Exception:
+            return now.month, now.year
+    sig_month, sig_year = _parse_month_year(data.signature_date)
+
     # ★ Attribute sale to the LEAD OWNER at moment of closing (not the creator/closer)
     lead = await db.leads.find_one({"id": data.lead_id, "empresa_id": empresa_id}, {"_id": 0})
     if not lead:
@@ -1080,6 +1092,8 @@ async def create_sale(data: SaleCreate, current_user: dict = Depends(get_current
             "client_name": data.client_name,
             "signature_date": data.signature_date or existing.get("signature_date"),
             "commission_receive_date": data.commission_receive_date,
+            "month": sig_month,  # keep commission bucket aligned with signature date
+            "year": sig_year,
             "updated_at": now.isoformat(),
         }
         # If sale existed but missing the new attribution fields, populate them now (migration)
@@ -1105,7 +1119,9 @@ async def create_sale(data: SaleCreate, current_user: dict = Depends(get_current
         "region": data.region, "developer": data.developer,
         "signature_date": data.signature_date or now.isoformat(),
         "commission_receive_date": data.commission_receive_date,
-        "sale_date": now.isoformat(), "month": now.month, "year": now.year
+        "sale_date": now.isoformat(),
+        "month": sig_month,
+        "year": sig_year,
     }
     await db.sales.insert_one(sale)
     sale.pop("_id", None)
@@ -1120,9 +1136,8 @@ async def get_ranking(month: Optional[int] = None, year: Optional[int] = None, c
 
     user_doc = await get_full_user(current_user["sub"])
     empresa_id = user_doc.get("empresa_id") if user_doc else None
-    base_query = await build_sales_query(current_user)
-    base_query["month"] = m
-    base_query["year"] = y
+    # Ranking is EMPRESA-wide: every user of the CNPJ sees the complete ranking
+    base_query = {"empresa_id": empresa_id, "month": m, "year": y} if empresa_id else {"month": m, "year": y}
     sales = await db.sales.find(base_query, {"_id": 0}).to_list(1000)
     # Defensive: only sales of leads still 'fechado'
     sales = await filter_sales_by_closed_leads(sales, empresa_id)
@@ -1138,6 +1153,25 @@ async def get_ranking(month: Optional[int] = None, year: Optional[int] = None, c
         broker_vgv[bid]["sales"].append(s)
 
     ranked = sorted(broker_vgv.values(), key=lambda x: x["total_vgv"], reverse=True)
+
+    # Include ALL active users (dono+gerente+corretor) of the empresa even with zero sales
+    if empresa_id:
+        brokers = await db.users.find(
+            {"empresa_id": empresa_id, "role": {"$in": ["corretor", "gerente", "dono"]}, "status": "ativo", "hidden": {"$ne": True}},
+            {"_id": 0, "id": 1, "name": 1, "role": 1}
+        ).to_list(500)
+        existing_ids = {r["broker_id"] for r in ranked}
+        for b in brokers:
+            if b["id"] not in existing_ids:
+                ranked.append({
+                    "broker_id": b["id"],
+                    "broker_name": b["name"],
+                    "role": b.get("role", "corretor"),
+                    "total_vgv": 0, "sales_count": 0, "sales": [],
+                })
+        # Re-sort: sales first, then zero-sales by name
+        ranked.sort(key=lambda x: (-x["total_vgv"], x["broker_name"].lower()))
+
     for i, r in enumerate(ranked):
         r["position"] = i + 1
 

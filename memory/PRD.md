@@ -33,13 +33,17 @@ Build a modern, scalable, multi-tenant Real Estate CRM SaaS with:
 - Legacy commissions migration
 
 ## Changelog (recent)
-- [2026-04-22] **Phase 1 — Agenda Inteligente** entregue: página `/agenda` (calendário mensal/semanal + lista de tarefas do dia + filtros Hoje/Atrasadas/Próx 7 dias/Minhas/Equipe), CRUD completo, prioridades com cores, destaque de atrasadas + indicadores no calendário. Novos endpoints: `POST/GET/PUT/DELETE /api/tasks`, `POST /api/tasks/{id}/complete`, `GET /api/tasks/calendar`, `GET /api/tasks/reminders`. `ReminderWatcher` component faz polling a cada 60s e dispara toasts para lembretes (1h / 10min / no horário / atrasada). Phase 2 (Google Calendar sync) pendente de credenciais OAuth.
-- [2026-04-20] Rebrand ImobCRM → Simpler (logo nova em `/public/logo.png`, nome em Sidebar/Header/Login/Register, title da aba).
-- [2026-04-18] Added two new charts on Relatórios: "Regiões mais vendidas" (horizontal bar) and "Média de VGV Mensal" (KPI card). Backed by new endpoints `/api/reports/top-regioes` and `/api/reports/vgv-monthly-average` (role-scoped, month/year filter, auto-refresh every 30s).
-- [2026-04-18] Fixed "Leads por Etapa" chart on Dashboard: new endpoint `/api/dashboard/leads-by-stage` returns non-cumulative counts (each lead counts only in its current status). Added "Perdido" stage and real-time polling refresh.
-- [2026-04-18] Added "Exportar PDF" button on Relatórios page (html2canvas + jsPDF, multi-page A4).
-- [2026-04-18] Removed "Contas de Teste" section from Login screen (test users retained in DB, only hidden from UI).
-- [2026-04-18] Removed "Ranking de Incorporadoras" table from Relatórios (Top Incorporadoras card preserved).
+- [2026-04-22] **Pipeline ↔ Agenda integration**: agendamento de visita no Pipeline cria/atualiza task `task_type=visita, source=pipeline`. Managers (Dono+Gerente direto) recebem notificações automáticas em: agendamento, reagendamento, cancelamento e 1h antes. Endpoints: `POST /api/leads/{id}/schedule-visit`, `DELETE /api/leads/{id}/visit-task`. Cascade delete do lead remove a task de pipeline. Badges "Visita" e "Pipeline" na Agenda.
+- [2026-04-22] **Dashboard updates**: Card "Em Contato" → "Em Atendimento". Cards agora interativos: "Total Leads" navega para /pipeline; "Em Atendimento"/"Visitas"/"Fechados" abrem modal flutuante com lista dos leads naquele status. Origem dos Leads com cores distintas por canal (WhatsApp verde, Site azul, Indicação roxo, Portal laranja...).
+- [2026-04-22] **Sidebar**: Agenda reposicionada abaixo de Negócios.
+- [2026-04-22] **Ranking empresa-wide**: todos os usuários ativos da empresa (dono+gerente+corretor não ocultos) aparecem no ranking, mesmo com 0 vendas. Ranking é visível a todos, não apenas a quem tem vendas.
+- [2026-04-22] **Cadastro de cliente (Pipeline)**: removida opção "Eu mesmo" no dropdown de corretor; agora mostra "Selecione o corretor".
+- [2026-04-22] **Comissão por data de fechamento**: `month`/`year` da venda são derivados do `signature_date` (data de assinatura), não mais do mês atual. Fechamento em março aparece no bucket de março.
+- [2026-04-22] **Phase 1 — Agenda Inteligente** entregue: página `/agenda` (calendário mensal/semanal + lista + filtros + CRUD). Endpoints `/api/tasks/*`. `ReminderWatcher` component (polling 60s).
+- [2026-04-20] Rebrand ImobCRM → Simpler.
+- [2026-04-18] Reports: 2 novos gráficos (Regiões mais vendidas, Média de VGV Mensal), exportação PDF, remoção do Ranking de Incorporadoras.
+- [2026-04-18] Fixed "Leads por Etapa" chart (non-cumulative por status atual).
+- [2026-04-18] Removed "Contas de Teste" section from Login screen.
 
 ## Backlog
 ### P1

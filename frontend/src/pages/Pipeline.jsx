@@ -246,7 +246,7 @@ const Pipeline = ({ user, onLogout }) => {
                 {brokers.length > 0 && (
                   <div className="space-y-1"><Label>Corretor</Label>
                     <select className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-white text-sm" value={form.assigned_broker_id} onChange={e => setForm(p => ({ ...p, assigned_broker_id: e.target.value }))}>
-                      <option value="">Eu mesmo</option>
+                      <option value="">Selecione o corretor</option>
                       {brokers.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
                     </select>
                   </div>

@@ -411,12 +411,24 @@ const Agenda = ({ user, onLogout }) => {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h4 className={`text-sm font-semibold ${isDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>{t.title}</h4>
+                          {t.task_type === 'visita' && (
+                            <Badge className="text-[10px] px-1.5 py-0 bg-blue-50 text-blue-700 border-blue-200" variant="outline">Visita</Badge>
+                          )}
+                          {t.source === 'pipeline' && (
+                            <Badge className="text-[10px] px-1.5 py-0 bg-indigo-50 text-indigo-700 border-indigo-200" variant="outline">Pipeline</Badge>
+                          )}
                           <Badge className={`text-[10px] px-1.5 py-0 ${pMeta.pill}`} variant="outline">{pMeta.label}</Badge>
                           <Badge className={`text-[10px] px-1.5 py-0 ${sMeta.pill}`} variant="outline">{sMeta.label}</Badge>
                           {isOverdue && (
                             <Badge className="text-[10px] px-1.5 py-0 bg-red-50 text-red-700 border-red-200" variant="outline">Atrasada</Badge>
                           )}
                         </div>
+                        {(t.client_name || t.property_name) && (
+                          <p className="text-[11px] text-slate-600 mt-1">
+                            {t.client_name && <span className="font-medium">{t.client_name}</span>}
+                            {t.property_name && <span className="text-slate-500"> · {t.property_name}</span>}
+                          </p>
+                        )}
                         {t.description && <p className="text-xs text-slate-500 mt-1 line-clamp-2">{t.description}</p>}
                         <div className="flex items-center gap-3 mt-1.5 text-[11px] text-slate-500">
                           <span className="inline-flex items-center gap-1"><Clock className="w-3 h-3" /> {new Date(t.start_datetime).toLocaleDateString('pt-BR')} · {formatTime(t.start_datetime)}</span>

@@ -141,7 +141,16 @@ const NegocioDetalhe = ({ user, onLogout }) => {
       if (STAGES.indexOf(lead.status) < STAGES.indexOf('visita')) updates.status = 'visita';
       await leadsAPI.update(id, updates);
       await activitiesAPI.create({ lead_id: id, activity_type: 'visit', description: `Visita agendada para ${new Date(dt).toLocaleDateString('pt-BR')}` });
-      toast.success('Visita agendada! Etapa "Visita" validada!');
+      // Pipeline <-> Agenda integration: upsert visit task + notify managers
+      try {
+        await tasksAPI.scheduleVisit(id, {
+          start_datetime: dt,
+          property_name: lead.property_interest || '',
+          description: `Visita agendada a partir do Pipeline`,
+          priority: 'alta',
+        });
+      } catch (_) { /* non-blocking */ }
+      toast.success('Visita agendada! Agenda e gestão notificadas.');
       setVisitDateOpen(false);
       setVisitDateInput('');
       reload();

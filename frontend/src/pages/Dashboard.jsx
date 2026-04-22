@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
 import { BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-import { Users, PhoneCall, Eye, CheckCircle, Clock, TrendingUp, Filter, MessageCircle, Calendar, Send, UserPlus, RefreshCw, FileText } from 'lucide-react';
+import { Users, PhoneCall, Eye, CheckCircle, Clock, TrendingUp, Filter, MessageCircle, Calendar, Send, UserPlus, RefreshCw, FileText, X } from 'lucide-react';
 import { statsAPI, leadsAPI, activitiesAPI, dashboardAPI, rankingAPI } from '@/services/api';
 import { formatBRL } from '@/lib/format';
 
@@ -15,8 +18,12 @@ const actIcons = {
   closing: CheckCircle,
 };
 
-const StatCard = ({ title, value, icon: Icon, trend, iconBg, iconColor }) => (
-  <Card className="border border-slate-200 shadow-sm hover:shadow-md transition-shadow" data-testid={`stat-${title.toLowerCase().replace(/\s+/g, '-')}`}>
+const StatCard = ({ title, value, icon: Icon, trend, iconBg, iconColor, onClick }) => (
+  <Card
+    className={`border border-slate-200 shadow-sm hover:shadow-md transition-all ${onClick ? 'cursor-pointer hover:border-blue-300 hover:-translate-y-0.5' : ''}`}
+    data-testid={`stat-${title.toLowerCase().replace(/\s+/g, '-')}`}
+    onClick={onClick}
+  >
     <CardContent className="p-5">
       <div className="flex items-start justify-between mb-3">
         <div className={`p-2.5 rounded-xl ${iconBg}`}>
@@ -83,6 +90,7 @@ const SalesFunnel = ({ funnel }) => {
 };
 
 const Dashboard = ({ user, onLogout }) => {
+  const navigate = useNavigate();
   const [stats, setStats] = useState({ total_leads: 0, em_contato: 0, visitas: 0, fechados: 0 });
   const [leads, setLeads] = useState([]);
   const [funnel, setFunnel] = useState([]);
@@ -90,6 +98,7 @@ const Dashboard = ({ user, onLogout }) => {
   const [weekly, setWeekly] = useState([]);
   const [feed, setFeed] = useState([]);
   const [ranking, setRanking] = useState([]);
+  const [leadsModal, setLeadsModal] = useState(null); // { status, label }
   const pollRef = useRef(null);
 
   const loadRealtime = async () => {
@@ -125,7 +134,7 @@ const Dashboard = ({ user, onLogout }) => {
         setStageCounts(stageRes.data.stages || []);
         setWeekly(weeklyRes.data.days || []);
         setFeed(feedRes.data || []);
-        setRanking((rankRes.data.ranking || []).slice(0, 3));
+        setRanking(rankRes.data.ranking || []);
       } catch (e) { console.error('Dashboard fetch error:', e); }
     };
     fetchData();
@@ -134,14 +143,28 @@ const Dashboard = ({ user, onLogout }) => {
     return () => { if (pollRef.current) clearInterval(pollRef.current); };
   }, []);
 
-  // Origem distribution from real leads
+  // Origem distribution from real leads (distinct colors per origin)
   const originMap = {};
   leads.forEach(l => {
     const o = (l.origin || 'outros').charAt(0).toUpperCase() + (l.origin || 'outros').slice(1);
     originMap[o] = (originMap[o] || 0) + 1;
   });
-  const origemColors = { 'Whatsapp': '#3B82F6', 'Site': '#60A5FA', 'Indicacao': '#10B981', 'Portal': '#F59E0B' };
-  const origemData = Object.entries(originMap).map(([name, value]) => ({ name, value, color: origemColors[name] || '#64748B' }));
+  const origemColors = {
+    'Whatsapp':  '#22C55E',  // green (WhatsApp brand)
+    'Site':      '#3B82F6',  // blue
+    'Indicacao': '#A855F7',  // purple
+    'Indicação': '#A855F7',
+    'Portal':    '#F97316',  // orange
+    'Instagram': '#EC4899',  // pink
+    'Facebook':  '#0EA5E9',  // cyan
+    'Email':     '#EAB308',  // yellow
+    'Outros':    '#64748B',  // slate
+  };
+  const fallback = ['#6366F1', '#14B8A6', '#D946EF', '#F43F5E', '#84CC16'];
+  const origemData = Object.entries(originMap).map(([name, value], i) => ({
+    name, value,
+    color: origemColors[name] || fallback[i % fallback.length],
+  }));
 
   // "Leads por Etapa" uses non-cumulative status counts — each lead counted once in its CURRENT stage
   const leadsEtapaData = stageCounts.map(s => ({ name: s.label, value: s.count }));
@@ -170,10 +193,26 @@ const Dashboard = ({ user, onLogout }) => {
 
         {/* Stat Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-6">
-          <StatCard title="Total Leads" value={String(stats.total_leads)} icon={Users} trend="+12%" iconBg="bg-blue-50" iconColor="text-blue-600" />
-          <StatCard title="Em Contato" value={String(stats.em_contato)} icon={PhoneCall} trend="+5%" iconBg="bg-emerald-50" iconColor="text-emerald-600" />
-          <StatCard title="Visitas" value={String(stats.visitas)} icon={Eye} trend="+18%" iconBg="bg-amber-50" iconColor="text-amber-600" />
-          <StatCard title="Fechados" value={String(stats.fechados)} icon={CheckCircle} trend="+2%" iconBg="bg-green-50" iconColor="text-green-600" />
+          <StatCard
+            title="Total Leads" value={String(stats.total_leads)} icon={Users} trend="+12%"
+            iconBg="bg-blue-50" iconColor="text-blue-600"
+            onClick={() => navigate('/pipeline')}
+          />
+          <StatCard
+            title="Em Atendimento" value={String(stats.em_contato)} icon={PhoneCall} trend="+5%"
+            iconBg="bg-emerald-50" iconColor="text-emerald-600"
+            onClick={() => setLeadsModal({ status: 'atendimento', label: 'Em Atendimento' })}
+          />
+          <StatCard
+            title="Visitas" value={String(stats.visitas)} icon={Eye} trend="+18%"
+            iconBg="bg-amber-50" iconColor="text-amber-600"
+            onClick={() => setLeadsModal({ status: 'visita', label: 'Visitas' })}
+          />
+          <StatCard
+            title="Fechados" value={String(stats.fechados)} icon={CheckCircle} trend="+2%"
+            iconBg="bg-green-50" iconColor="text-green-600"
+            onClick={() => setLeadsModal({ status: 'fechado', label: 'Fechados' })}
+          />
         </div>
 
         {/* Sales Funnel (NEW) + Origem */}
@@ -317,6 +356,46 @@ const Dashboard = ({ user, onLogout }) => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Leads by status modal (triggered by interactive stat cards) */}
+      <Dialog open={!!leadsModal} onOpenChange={(o) => !o && setLeadsModal(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col" data-testid="leads-status-modal">
+          <DialogHeader>
+            <div className="flex items-center justify-between pr-6">
+              <DialogTitle className="flex items-center gap-2">
+                {leadsModal?.label}
+                <Badge variant="outline" className="bg-slate-50 text-slate-700 border-slate-200">
+                  {leads.filter(l => l.status === leadsModal?.status).length}
+                </Badge>
+              </DialogTitle>
+            </div>
+          </DialogHeader>
+          <div className="overflow-y-auto -mx-6 px-6 divide-y divide-slate-100">
+            {leads.filter(l => l.status === leadsModal?.status).length === 0 ? (
+              <div className="text-center py-10 text-sm text-slate-400">Nenhum lead nesta etapa</div>
+            ) : (
+              leads.filter(l => l.status === leadsModal?.status).map(l => (
+                <Link
+                  key={l.id}
+                  to={`/negocios/${l.id}`}
+                  onClick={() => setLeadsModal(null)}
+                  className="flex items-center justify-between py-3 hover:bg-slate-50 -mx-2 px-2 rounded-md transition"
+                  data-testid={`modal-lead-${l.id}`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">{l.name}</p>
+                    <p className="text-xs text-slate-500 truncate">{l.property_interest || '—'} · {l.phone || 'sem telefone'}</p>
+                  </div>
+                  <div className="text-right flex-shrink-0 ml-3">
+                    {l.value ? <p className="text-xs font-semibold text-slate-700">{formatBRL(l.value)}</p> : null}
+                    <p className="text-[10px] text-slate-400">{l.origin || '—'}</p>
+                  </div>
+                </Link>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 };
