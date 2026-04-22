@@ -137,6 +137,8 @@ export const tasksAPI = {
   update: (id, data) => api.put(`/tasks/${id}`, data),
   remove: (id) => api.delete(`/tasks/${id}`),
   complete: (id) => api.post(`/tasks/${id}/complete`),
+  scheduleVisit: (leadId, data) => api.post(`/leads/${leadId}/schedule-visit`, data),
+  cancelPipelineVisit: (leadId) => api.delete(`/leads/${leadId}/visit-task`),
 };
 
 export const notificationsAPI = {

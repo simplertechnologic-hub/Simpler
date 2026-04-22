@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { ArrowLeft, Phone, Mail, Clock, Plus, FileText, Calendar, MessageCircle, PhoneCall, Send, CheckCircle, XCircle, Lock, Trash2, Pencil, Upload, Download } from 'lucide-react';
-import { leadsAPI, activitiesAPI, salesAPI, usersAPI, documentsAPI } from '@/services/api';
+import { leadsAPI, activitiesAPI, salesAPI, usersAPI, documentsAPI, tasksAPI } from '@/services/api';
 import { formatBRL } from '@/lib/format';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';

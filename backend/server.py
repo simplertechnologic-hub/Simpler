@@ -129,6 +129,10 @@ class TaskCreate(BaseModel):
     status: str = "pendente"  # pendente | em_andamento | concluido
     assignee_id: Optional[str] = None  # defaults to self
     lead_id: Optional[str] = None
+    task_type: str = "geral"  # geral | visita
+    source: str = "manual"  # manual | pipeline
+    client_name: Optional[str] = None
+    property_name: Optional[str] = None
 
 class TaskUpdate(BaseModel):
     title: Optional[str] = None
@@ -139,6 +143,16 @@ class TaskUpdate(BaseModel):
     status: Optional[str] = None
     assignee_id: Optional[str] = None
     lead_id: Optional[str] = None
+    task_type: Optional[str] = None
+    source: Optional[str] = None
+    client_name: Optional[str] = None
+    property_name: Optional[str] = None
+
+class VisitScheduleRequest(BaseModel):
+    start_datetime: str  # ISO 8601
+    property_name: Optional[str] = None
+    description: Optional[str] = None
+    priority: Optional[str] = "alta"
 
 # ============ HIERARCHY HELPERS ============
 async def get_full_user(user_id: str):
@@ -876,6 +890,7 @@ async def delete_lead(lead_id: str, current_user: dict = Depends(get_current_use
     await db.activities.delete_many({"lead_id": lead_id})
     await db.documents.delete_many({"lead_id": lead_id})
     await db.notifications.delete_many({"lead_id": lead_id})
+    await db.tasks.delete_many({"lead_id": lead_id, "source": "pipeline"})
     await db.leads.delete_one({"id": lead_id})
     return {"status": "deleted"}
 
@@ -1909,6 +1924,62 @@ async def _enrich_tasks(items: list) -> list:
         t["creator_name"] = name_map.get(t.get("creator_id"), "—")
     return items
 
+async def _notify_managers_of_visit(task_doc: dict, event: str, actor_name: str = "Sistema"):
+    """Insert persistent notifications for dono + gerentes of empresa when
+    a VISIT task (task_type=visita, source=pipeline) is scheduled / rescheduled
+    / cancelled, or 1h before it starts. Only visit tasks trigger this."""
+    if task_doc.get("task_type") != "visita":
+        return
+    empresa_id = task_doc.get("empresa_id")
+    if not empresa_id:
+        return
+    managers = await db.users.find(
+        {"empresa_id": empresa_id, "role": {"$in": ["dono", "gerente"]}, "status": "ativo"},
+        {"_id": 0, "id": 1, "name": 1, "role": 1, "gerente_id": 1}
+    ).to_list(200)
+    assignee_id = task_doc.get("assignee_id")
+    assignee_doc = None
+    if assignee_id:
+        assignee_doc = await db.users.find_one({"id": assignee_id}, {"_id": 0, "id": 1, "name": 1, "gerente_id": 1, "role": 1})
+    assignee_name = (assignee_doc or {}).get("name", "—")
+    # Gerente filter: only notify the direct gerente of the assignee (avoids cross-team noise)
+    direct_gerente_id = (assignee_doc or {}).get("gerente_id")
+    try:
+        dt_local = datetime.fromisoformat(task_doc["start_datetime"].replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M")
+    except Exception:
+        dt_local = task_doc.get("start_datetime", "")
+    client = task_doc.get("client_name") or "Cliente"
+    prop = task_doc.get("property_name")
+    prop_suffix = f" · {prop}" if prop else ""
+    prefix = {
+        "scheduled": "Visita agendada",
+        "rescheduled": "Visita reagendada",
+        "cancelled": "Visita cancelada",
+        "1h": "Visita em 1 hora",
+    }.get(event, "Visita atualizada")
+    message = f"{prefix}: {client} em {dt_local} · Responsável: {assignee_name}{prop_suffix}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    docs = []
+    for m in managers:
+        # Dono sees all. Gerente sees only if direct manager of assignee OR is the assignee themselves.
+        if m["role"] == "gerente" and m["id"] != direct_gerente_id and m["id"] != assignee_id:
+            continue
+        docs.append({
+            "id": str(uuid.uuid4()),
+            "user_id": m["id"],
+            "empresa_id": empresa_id,
+            "event_type": f"visit_{event}",
+            "message": message,
+            "lead_id": task_doc.get("lead_id"),
+            "lead_name": task_doc.get("client_name"),
+            "task_id": task_doc.get("id"),
+            "sender_name": actor_name,
+            "read": False,
+            "created_at": now_iso,
+        })
+    if docs:
+        await db.notifications.insert_many(docs)
+
 @api_router.post("/tasks")
 async def create_task(data: TaskCreate, current_user: dict = Depends(get_current_user)):
     user_doc = await get_full_user(current_user["sub"])
@@ -1917,11 +1988,12 @@ async def create_task(data: TaskCreate, current_user: dict = Depends(get_current
     priority = data.priority if data.priority in VALID_PRIORITIES else "media"
     status_v = data.status if data.status in VALID_STATUSES else "pendente"
     assignee_id = data.assignee_id or current_user["sub"]
-    # Validate assignee belongs to same empresa & role scope allows assignment
     assignee = await db.users.find_one({"id": assignee_id, "empresa_id": user_doc.get("empresa_id")}, {"_id": 0, "id": 1})
     if not assignee:
         raise HTTPException(status_code=400, detail="Responsável inválido")
     now_iso = datetime.now(timezone.utc).isoformat()
+    task_type = data.task_type if data.task_type in ("geral", "visita") else "geral"
+    source = data.source if data.source in ("manual", "pipeline") else "manual"
     doc = {
         "id": str(uuid.uuid4()),
         "empresa_id": user_doc.get("empresa_id"),
@@ -1934,13 +2006,19 @@ async def create_task(data: TaskCreate, current_user: dict = Depends(get_current
         "priority": priority,
         "status": status_v,
         "lead_id": data.lead_id,
-        "reminders_sent": [],  # ["1h", "10m", "due", "overdue"]
+        "task_type": task_type,
+        "source": source,
+        "client_name": data.client_name,
+        "property_name": data.property_name,
+        "reminders_sent": [],
         "completed_at": None,
         "created_at": now_iso,
         "updated_at": now_iso,
     }
     await db.tasks.insert_one(doc)
     doc.pop("_id", None)
+    # Notify managers only for VISITS
+    await _notify_managers_of_visit(doc, "scheduled", actor_name=user_doc.get("name", "Sistema"))
     enriched = await _enrich_tasks([doc])
     return enriched[0]
 
@@ -2010,10 +2088,13 @@ async def calendar_counts(month: int, year: int, current_user: dict = Depends(ge
 async def pending_reminders(current_user: dict = Depends(get_current_user)):
     """Tasks for the current user that need an alert (1h, 10m, due, overdue).
     Uses reminders_sent to avoid duplicates.
-    Returns a list of {task, trigger} pairs and marks them as sent atomically."""
+    Additionally, for ANY user (called on polling), scans empresa visit tasks
+    and creates persistent manager notifications 1h before the visit starts."""
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
-    # Only alert for tasks where current user is assignee (personal alerts)
+    user_doc = await get_full_user(current_user["sub"])
+    empresa_id = (user_doc or {}).get("empresa_id")
+    # 1) Personal reminders (assignee)
     base = {
         "assignee_id": current_user["sub"],
         "status": {"$ne": "concluido"},
@@ -2031,19 +2112,39 @@ async def pending_reminders(current_user: dict = Depends(get_current_user)):
         delta = (t_dt - now).total_seconds()
         sent = set(t.get("reminders_sent") or [])
         trigger = None
-        # Overdue (first time)
         if delta < -60 and "overdue" not in sent:
             trigger = "overdue"
         elif -60 <= delta <= 60 and "due" not in sent:
             trigger = "due"
-        elif 60 < delta <= 600 and "10m" not in sent:  # 10 min window
+        elif 60 < delta <= 600 and "10m" not in sent:
             trigger = "10m"
-        elif 600 < delta <= 3600 and "1h" not in sent:  # 1h window
+        elif 600 < delta <= 3600 and "1h" not in sent:
             trigger = "1h"
         if trigger:
             sent.add(trigger)
             await db.tasks.update_one({"id": t["id"]}, {"$set": {"reminders_sent": list(sent), "updated_at": now_iso}})
             triggers.append({"task": t, "trigger": trigger})
+    # 2) Manager 1h-before notifications for VISITS only (empresa-wide sweep)
+    # Any polling call will advance the state; `managers_1h` key prevents duplicates.
+    if empresa_id:
+        visit_query = {
+            "empresa_id": empresa_id,
+            "task_type": "visita",
+            "source": "pipeline",
+            "status": {"$ne": "concluido"},
+            "start_datetime": {
+                "$gte": now_iso,
+                "$lte": (now + timedelta(hours=1, minutes=1)).isoformat(),
+            },
+        }
+        visits = await db.tasks.find(visit_query, {"_id": 0}).to_list(500)
+        for v in visits:
+            sent = set(v.get("reminders_sent") or [])
+            if "managers_1h" in sent:
+                continue
+            sent.add("managers_1h")
+            await db.tasks.update_one({"id": v["id"]}, {"$set": {"reminders_sent": list(sent), "updated_at": now_iso}})
+            await _notify_managers_of_visit(v, "1h")
     return {"reminders": triggers}
 
 @api_router.get("/tasks/{task_id}")
@@ -2069,25 +2170,37 @@ async def update_task(task_id: str, data: TaskUpdate, current_user: dict = Depen
             continue
         if k == "status" and v not in VALID_STATUSES:
             continue
+        if k == "task_type" and v not in ("geral", "visita"):
+            continue
+        if k == "source" and v not in ("manual", "pipeline"):
+            continue
         update[k] = v
     # If start_datetime changed, reset reminders
-    if "start_datetime" in update and update["start_datetime"] != existing.get("start_datetime"):
+    datetime_changed = "start_datetime" in update and update["start_datetime"] != existing.get("start_datetime")
+    if datetime_changed:
         update["reminders_sent"] = []
     update["updated_at"] = datetime.now(timezone.utc).isoformat()
     if update.get("status") == "concluido" and existing.get("status") != "concluido":
         update["completed_at"] = datetime.now(timezone.utc).isoformat()
     await db.tasks.update_one({"id": task_id}, {"$set": update})
     doc = await db.tasks.find_one({"id": task_id}, {"_id": 0})
+    # Notify managers if VISIT was rescheduled
+    if datetime_changed and doc.get("task_type") == "visita":
+        user_doc = await get_full_user(current_user["sub"])
+        await _notify_managers_of_visit(doc, "rescheduled", actor_name=(user_doc or {}).get("name", "Sistema"))
     enriched = await _enrich_tasks([doc])
     return enriched[0]
 
 @api_router.delete("/tasks/{task_id}")
 async def delete_task(task_id: str, current_user: dict = Depends(get_current_user)):
     base = await build_task_query(current_user)
-    existing = await db.tasks.find_one({**base, "id": task_id}, {"_id": 0, "id": 1})
+    existing = await db.tasks.find_one({**base, "id": task_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Tarefa não encontrada")
     await db.tasks.delete_one({"id": task_id})
+    if existing.get("task_type") == "visita":
+        user_doc = await get_full_user(current_user["sub"])
+        await _notify_managers_of_visit(existing, "cancelled", actor_name=(user_doc or {}).get("name", "Sistema"))
     return {"status": "ok"}
 
 @api_router.post("/tasks/{task_id}/complete")
@@ -2101,6 +2214,96 @@ async def complete_task(task_id: str, current_user: dict = Depends(get_current_u
     doc = await db.tasks.find_one({"id": task_id}, {"_id": 0})
     enriched = await _enrich_tasks([doc])
     return enriched[0]
+
+@api_router.post("/leads/{lead_id}/schedule-visit")
+async def schedule_visit_from_pipeline(lead_id: str, data: VisitScheduleRequest, current_user: dict = Depends(get_current_user)):
+    """Pipeline integration: upserts the pipeline visit task for this lead,
+    notifies managers (only visits get notified), and returns the task.
+    If a pipeline visit task already exists for the lead, it is UPDATED
+    (reschedule). Otherwise created."""
+    user_doc = await get_full_user(current_user["sub"])
+    if not user_doc:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    lead = await db.leads.find_one({"id": lead_id, "empresa_id": user_doc.get("empresa_id")}, {"_id": 0})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Lead não encontrado")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    # Visit assignee defaults to the broker on the lead (falls back to current user)
+    assignee_id = lead.get("assigned_broker_id") or current_user["sub"]
+    client_name = lead.get("name") or "Cliente"
+    prop_name = data.property_name or lead.get("property_interest") or ""
+    priority = data.priority if data.priority in VALID_PRIORITIES else "alta"
+    title = f"Visita — {client_name}" + (f" · {prop_name}" if prop_name else "")
+    # Upsert: find existing pipeline visit task
+    existing = await db.tasks.find_one({
+        "empresa_id": user_doc.get("empresa_id"),
+        "lead_id": lead_id,
+        "task_type": "visita",
+        "source": "pipeline",
+    }, {"_id": 0})
+    if existing:
+        update = {
+            "title": title,
+            "description": data.description or existing.get("description"),
+            "start_datetime": data.start_datetime,
+            "priority": priority,
+            "assignee_id": assignee_id,
+            "client_name": client_name,
+            "property_name": prop_name,
+            "updated_at": now_iso,
+            "reminders_sent": [] if data.start_datetime != existing.get("start_datetime") else existing.get("reminders_sent", []),
+            "status": "pendente" if existing.get("status") == "concluido" and data.start_datetime > now_iso else existing.get("status", "pendente"),
+        }
+        await db.tasks.update_one({"id": existing["id"]}, {"$set": update})
+        doc = await db.tasks.find_one({"id": existing["id"]}, {"_id": 0})
+        event = "rescheduled" if data.start_datetime != existing.get("start_datetime") else "scheduled"
+        await _notify_managers_of_visit(doc, event, actor_name=user_doc.get("name", "Sistema"))
+    else:
+        doc = {
+            "id": str(uuid.uuid4()),
+            "empresa_id": user_doc.get("empresa_id"),
+            "creator_id": current_user["sub"],
+            "assignee_id": assignee_id,
+            "title": title,
+            "description": data.description or "",
+            "start_datetime": data.start_datetime,
+            "end_datetime": None,
+            "priority": priority,
+            "status": "pendente",
+            "lead_id": lead_id,
+            "task_type": "visita",
+            "source": "pipeline",
+            "client_name": client_name,
+            "property_name": prop_name,
+            "reminders_sent": [],
+            "completed_at": None,
+            "created_at": now_iso,
+            "updated_at": now_iso,
+        }
+        await db.tasks.insert_one(doc)
+        doc.pop("_id", None)
+        await _notify_managers_of_visit(doc, "scheduled", actor_name=user_doc.get("name", "Sistema"))
+    enriched = await _enrich_tasks([doc])
+    return enriched[0]
+
+@api_router.delete("/leads/{lead_id}/visit-task")
+async def cancel_visit_task(lead_id: str, current_user: dict = Depends(get_current_user)):
+    """Remove the pipeline visit task for a lead (e.g., when the visit is
+    cancelled from the pipeline). Notifies managers of cancellation."""
+    user_doc = await get_full_user(current_user["sub"])
+    if not user_doc:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    task = await db.tasks.find_one({
+        "empresa_id": user_doc.get("empresa_id"),
+        "lead_id": lead_id,
+        "task_type": "visita",
+        "source": "pipeline",
+    }, {"_id": 0})
+    if not task:
+        return {"status": "not_found"}
+    await db.tasks.delete_one({"id": task["id"]})
+    await _notify_managers_of_visit(task, "cancelled", actor_name=user_doc.get("name", "Sistema"))
+    return {"status": "ok"}
 
 # ============ SETUP ============
 app.include_router(api_router)
